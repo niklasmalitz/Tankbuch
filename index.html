@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Tankbuch">
+<title>Tankbuch</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,Helvetica,Arial,sans-serif;background:#f2f2f7;color:#111;padding:env(safe-area-inset-top) 0 40px}
+header{background:#0a84ff;color:#fff;padding:16px}
+header h1{margin:0;font-size:20px}
+select,input,button{font-size:17px;padding:12px;border-radius:10px;border:1px solid #ccc;width:100%;margin:6px 0;background:#fff}
+button{background:#0a84ff;color:#fff;border:none;font-weight:600}
+button.sec{background:#e5e5ea;color:#111}
+button.red{background:#ff3b30}
+.card{background:#fff;border-radius:14px;margin:14px;padding:16px}
+.big{font-size:30px;font-weight:700;margin:6px 0}
+.gut{color:#1a9e3a}.schuld{color:#e0271b}
+.row{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #eee;font-size:15px}
+.hidden{display:none}
+small{color:#666}
+</style>
+</head>
+<body>
+<header><h1>Tankbuch</h1></header>
+
+<div class="card">
+<select id="carSelect"></select>
+<button class="sec" onclick="showForm('carForm')">+ Neues Fahrzeug</button>
+<button class="sec" onclick="toggleArchive()">Fahrzeug abschließen / wieder öffnen</button>
+</div>
+
+<div id="carForm" class="card hidden">
+<h3>Neues Leasingfahrzeug</h3>
+<input id="cName" placeholder="Name, z. B. Leasing Golf">
+<small>Leasingbeginn</small>
+<input id="cStart" type="date">
+<input id="cMonths" type="number" placeholder="Laufzeit in Monaten, z. B. 6">
+<input id="cLimit" type="number" placeholder="Erlaubte Gesamtkilometer">
+<input id="cOdo" type="number" placeholder="Tachostand bei Übernahme">
+<input id="cRate" type="number" step="0.01" placeholder="Leasingrate pro Monat in € (optional)">
+<input id="cOther" type="number" step="0.01" placeholder="Sonstige Kosten pro Monat, z. B. Versicherung (optional)">
+<button onclick="addCar()">Speichern</button>
+<button class="sec" onclick="hideForm('carForm')">Abbrechen</button>
+</div>
+
+<div id="main">
+<div class="card">
+<div id="kontoLabel"><small>Kilometerkonto</small></div>
+<div id="konto" class="big">–</div>
+<div id="kontoInfo"></div>
+<div id="warn"></div>
+</div>
+
+<div class="card">
+<small>Kosten pro Kilometer</small>
+<div id="cpk" class="big">–</div>
+<div id="cpkInfo"></div>
+</div>
+
+<div class="card">
+<h3>Tanken eintragen</h3>
+<input id="fDate" type="date">
+<input id="fOdo" type="number" placeholder="Aktueller Tachostand (km)">
+<input id="fLiter" type="number" step="0.01" placeholder="Liter">
+<input id="fCost" type="number" step="0.01" placeholder="Gesamtkosten in €">
+<button onclick="addFill()">Tanken speichern</button>
+</div>
+
+<div class="card">
+<h3>Einträge</h3>
+<div id="list"></div>
+</div>
+</div>
+
+<div class="card">
+<h3>Datensicherung</h3>
+<button class="sec" onclick="exportData()">Daten exportieren (Datei)</button>
+<input id="importFile" type="file" accept=".json" onchange="importData(event)">
+</div>
+
+<script>
+let db = JSON.parse(localStorage.getItem('tankbuch') || '{"cars":[],"current":null}');
+let showArchived = false;
+function save(){ localStorage.setItem('tankbuch', JSON.stringify(db)); }
+function showForm(id){ document.getElementById(id).classList.remove('hidden'); }
+function hideForm(id){ document.getElementById(id).classList.add('hidden'); }
+function car(){ return db.cars.find(c => c.id === db.current); }
+function fmt(n,d=0){ return Number(n).toLocaleString('de-DE',{minimumFractionDigits:d,maximumFractionDigits:d}); }
+function days(a,b){ return (b-a)/86400000; }
+
+function toggleArchive(){
+  const c = car(); if(!c) return;
+  c.archived = !c.archived; save();
+  if(c.archived){ const open = db.cars.find(x=>!x.archived); db.current = open ? open.id : c.id; save(); }
+  render();
+}
+
+function addCar(){
+  const c = {
+    id: Date.now(),
+    name: document.getElementById('cName').value || 'Fahrzeug',
+    start: document.getElementById('cStart').value,
+    months: +document.getElementById('cMonths').value,
+    limit: +document.getElementById('cLimit').value,
+    odo0: +document.getElementById('cOdo').value || 0,
+    rate: +document.getElementById('cRate').value || 0,
+    other: +document.getElementById('cOther').value || 0,
+    archived: false, fills: []
+  };
+  if(!c.start || !c.months || !c.limit){ alert('Bitte Beginn, Laufzeit und Kilometerlimit angeben.'); return; }
+  db.cars.push(c); db.current = c.id; save(); hideForm('carForm'); render();
+}
+
+function addFill(){
+  const c = car(); if(!c){ alert('Erst ein Fahrzeug anlegen.'); return; }
+  const f = {
+    date: document.getElementById('fDate').value || new Date().toISOString().slice(0,10),
+    odo: +document.getElementById('fOdo').value,
+    liter: +document.getElementById('fLiter').value,
+    cost: +document.getElementById('fCost').value
+  };
+  if(!f.odo){ alert('Bitte den Tachostand eintragen.'); return; }
+  c.fills.push(f); c.fills.sort((a,b)=>a.odo-b.odo); save();
+  ['fOdo','fLiter','fCost'].forEach(i=>document.getElementById(i).value='');
+  render();
+}
+
+function delFill(i){ const c=car(); if(confirm('Eintrag löschen?')){ c.fills.splice(i,1); save(); render(); } }
+
+function render(){
+  const sel = document.getElementById('carSelect');
+  sel.innerHTML = '';
+  db.cars.filter(c => showArchived || !c.archived || c.id===db.current).forEach(c=>{
+    const o = document.createElement('option'); o.value=c.id; o.textContent = c.name + (c.archived?' (abgeschlossen)':''); if(c.id===db.current) o.selected=true; sel.appendChild(o);
+  });
+  document.getElementById('main').classList.toggle('hidden', !car());
+  const c = car(); if(!c) return;
+
+  const lastOdo = c.fills.length ? c.fills[c.fills.length-1].odo : c.odo0;
+  const driven = lastOdo - c.odo0;
+  const startD = new Date(c.start);
+  const totalDays = c.months * 30.4375;
+  const elapsed = Math.max(0, Math.min(days(startD, new Date()), totalDays));
+  const allowedToDate = c.limit * (elapsed / totalDays);
+  const diff = allowedToDate - driven;
+
+  const k = document.getElementById('konto');
+  if(diff >= 0){ k.className='big gut'; k.textContent = 'plus ' + fmt(diff) + ' km Guthaben'; }
+  else { k.className='big schuld'; k.textContent = 'minus ' + fmt(-diff) + ' km Schuld'; }
+  document.getElementById('kontoInfo').innerHTML =
+    '<small>Gefahren: ' + fmt(driven) + ' km von ' + fmt(c.limit) + ' km<br>Noch frei bis Vertragsende: ' + fmt(Math.max(0,c.limit-driven)) + ' km</small>';
+
+  const remDays = Math.max(1, totalDays - elapsed);
+  const perDay = driven / Math.max(1, elapsed);
+  const forecast = driven + perDay * remDays;
+  const w = document.getElementById('warn');
+  if(forecast > c.limit){ w.innerHTML = '<p class="schuld"><b>Achtung:</b> Bei diesem Tempo landest du am Ende bei etwa ' + fmt(forecast) + ' km, das sind ' + fmt(forecast-c.limit) + ' km über dem Limit.</p>'; }
+  else { w.innerHTML = '<p class="gut">Prognose bis Vertragsende: ca. ' + fmt(forecast) + ' km. Das passt.</p>'; }
+
+  const fuelCost = c.fills.reduce((s,f)=>s+f.cost,0);
+  const monthsElapsed = elapsed / 30.4375;
+  const fixed = (c.rate + c.other) * monthsElapsed;
+  const total = fuelCost + fixed;
+  document.getElementById('cpk').textContent = driven>0 ? fmt(total/driven,2) + ' € / km' : '–';
+  document.getElementById('cpkInfo').innerHTML = '<small>Nur Sprit: ' + (driven>0 ? fmt(fuelCost/driven,2) : '–') + ' € / km<br>Gesamt: ' + fmt(total,2) + ' € (Sprit ' + fmt(fuelCost,2) + ' € + Fixkosten ' + fmt(fixed,2) + ' €)</small>';
+
+  const list = document.getElementById('list'); list.innerHTML='';
+  c.fills.slice().reverse().forEach((f,ri)=>{
+    const i = c.fills.length-1-ri;
+    const r = document.createElement('div'); r.className='row';
+    r.innerHTML = '<span>' + f.date + '<br><small>' + fmt(f.odo) + ' km, ' + fmt(f.liter,1) + ' l</small></span><span>' + fmt(f.cost,2) + ' € <a href="#" onclick="delFill(' + i + ');return false">x</a></span>';
+    list.appendChild(r);
+  });
+}
+
+document.getElementById('carSelect').onchange = e => { db.current = +e.target.value; save(); render(); };
+document.getElementById('fDate').value = new Date().toISOString().slice(0,10);
+
+function exportData(){
+  const blob = new Blob([JSON.stringify(db)], {type:'application/json'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = 'tankbuch-sicherung.json'; a.click();
+}
+function importData(e){
+  const file = e.target.files[0]; if(!file) return;
+  const r = new FileReader();
+  r.onload = () => { try{ db = JSON.parse(r.result); save(); render(); alert('Daten geladen.'); }catch(x){ alert('Datei nicht lesbar.'); } };
+  r.readAsText(file);
+}
+if(!db.current && db.cars.length) db.current = db.cars[0].id;
+render();
+</script>
+</body>
+</html>
