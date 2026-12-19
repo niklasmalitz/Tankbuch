@@ -58,7 +58,7 @@ small{color:#666}
 </style>
 </head>
 <body>
-<header><h1>Fahrzeugkosten <span class="ver">Version 1.0</span></h1></header>
+<header><h1>Fahrzeugkosten <span class="ver">Version 1.1</span></h1></header>
 
 <div class="card">
 <select id="carSelect"></select>
@@ -193,6 +193,8 @@ db.cars.forEach(c=>{
 function save(){ localStorage.setItem('tankbuch', JSON.stringify(db)); }
 /* Datum als TT.MM.JJJJ anzeigen (gespeichert wird weiter JJJJ-MM-TT) */
 function fmtDate(s){ if(!s) return ''; const p = s.split('-'); return p.length===3 ? p[2]+'.'+p[1]+'.'+p[0] : s; }
+/* Wochentag (Mo, Di, ...) zu einem Datum JJJJ-MM-TT */
+function wday(s){ if(!s) return ''; const p = s.split('-'); if(p.length!==3) return ''; const d = new Date(+p[0], +p[1]-1, +p[2]); return ['So','Mo','Di','Mi','Do','Fr','Sa'][d.getDay()]; }
 function nowTime(){ const d = new Date(); return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); }
 /* Zahl aus Textfeld lesen, Komma oder Punkt als Dezimaltrenner */
 function num(id){ const v = document.getElementById(id).value.trim().replace(',', '.'); const n = parseFloat(v); return isNaN(n) ? 0 : n; }
@@ -525,6 +527,8 @@ function drawCostChart(c, elapsed){
       const v = b[k]; if(v<=0) return;
       const y1 = Y(acc+v), y0 = Y(acc);
       s += '<rect x="'+x+'" y="'+y1+'" width="'+bw+'" height="'+Math.max(0.5,y0-y1)+'" fill="'+col+'" rx="2"/>';
+      const btot = b.leas+b.tank+b.sonst;
+      if((y0-y1) >= 13 && btot>0) s += '<text x="'+(x+bw/2)+'" y="'+((y0+y1)/2+3.5)+'" font-size="9" text-anchor="middle" fill="#fff" font-weight="600">'+fmt(v/btot*100)+' %</text>';
       acc += v;
     });
     const tot = b.leas+b.tank+b.sonst;
@@ -641,7 +645,7 @@ function render(){
   items.forEach(it=>{
     if(it.kind==='leasing'){
       const r = document.createElement('div'); r.className='row'; r.style.cursor='default';
-      r.innerHTML = '<span><span class="tag">Leasing</span>'+fmtDate(it.date)+'<br><small>Monat '+it.l.month+': Rate '+fmt(c.rate,2)+' € + sonstige '+fmt(c.other,2)+' €</small></span><span class="right">'+fmt(monthly,2)+' €</span>';
+      r.innerHTML = '<span><span class="tag">Leasing</span>'+wday(it.date)+', '+fmtDate(it.date)+'<br><small>Monat '+it.l.month+': Rate '+fmt(c.rate,2)+' € + sonstige '+fmt(c.other,2)+' €</small></span><span class="right">'+fmt(monthly,2)+' €</span>';
       list.appendChild(r);
     } else {
       const f = it.f, i = it.i;
@@ -654,7 +658,7 @@ function render(){
       else if(f.type==='km') detail = fmt(f.odo)+' km';
       else detail = (f.text||'Sonstiges') + (f.odo ? ', '+fmt(f.odo)+' km' : '');
       const cost = f.type==='km' ? '' : fmt(f.cost,2)+' €';
-      r.innerHTML = '<span><span class="tag '+f.type+'">'+typeName(f.type)+'</span>'+fmtDate(f.date)+(f.time ? ', '+f.time+' Uhr' : '')+'<br><small>'+detail+'</small></span><span class="right">'+cost+'</span>';
+      r.innerHTML = '<span><span class="tag '+f.type+'">'+typeName(f.type)+'</span>'+wday(f.date)+', '+fmtDate(f.date)+(f.time ? ', '+f.time+' Uhr' : '')+'<br><small>'+detail+'</small></span><span class="right">'+cost+'</span>';
       r.onclick = ()=>editEntry(i);
       list.appendChild(r);
     }
