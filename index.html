@@ -265,7 +265,9 @@ function saveCar(){
 
 function toggleArchive(){
   const c = car(); if(!c) return;
-  c.archived = !c.archived; save();
+  c.archived = !c.archived;
+  if(c.archived) c.closedAt = new Date().toISOString(); else delete c.closedAt;
+  save();
   if(c.archived){ const open = db.cars.find(x=>!x.archived); db.current = open ? open.id : c.id; save(); }
   render();
 }
@@ -308,7 +310,9 @@ function sortEntries(c){
 }
 
 function editEntry(i){
-  const c = car(); const e = c.fills[i];
+  const c = car();
+  if(c.archived){ alert('Dieses Fahrzeug ist abgeschlossen. Bitte zuerst mit dem Schloss wieder öffnen.'); return; }
+  const e = c.fills[i];
   editIndex = i;
   document.getElementById('eType').value = e.type;
   typeChanged();
@@ -334,6 +338,8 @@ function deleteEntry(){
 }
 
 function openNewEntry(){
+  const cc = car();
+  if(cc && cc.archived){ alert('Dieses Fahrzeug ist abgeschlossen. Bitte zuerst mit dem Schloss wieder öffnen.'); return; }
   editIndex = null;
   const d = document.getElementById('eDel'); if(d) d.remove();
   document.getElementById('formTitle').textContent = 'Eintrag hinzufügen';
@@ -465,6 +471,7 @@ function render(){
   document.getElementById('main').classList.toggle('hidden', !car());
   const c = car();
   const lb = document.getElementById('lockBtn');
+  document.querySelectorAll('.head .plus').forEach(b=>{ b.style.opacity = (c && c.archived) ? '.35' : '1'; });
   if(lb) lb.innerHTML = (c && c.archived)
     ? '<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>'
     : '<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/></svg>';
@@ -478,7 +485,8 @@ function render(){
   const driven = lastOdo - c.odo0;
   const startD = new Date(c.start);
   const totalDays = c.months * 30.4375;
-  const elapsed = Math.max(0, Math.min(days(startD, new Date()), totalDays));
+  const endRef = (c.archived && c.closedAt) ? new Date(c.closedAt) : new Date();
+  const elapsed = Math.max(0, Math.min(days(startD, endRef), totalDays));
   const allowedToDate = c.limit * (elapsed / totalDays);
   const diff = allowedToDate - driven;
 
