@@ -41,6 +41,11 @@ small{color:#666}
 .ttl{font-size:13px;font-weight:600;color:#666;text-transform:uppercase;letter-spacing:.04em;margin:0 0 6px}
 .plus.sec{background:#e5e5ea;color:#111}
 .plus svg{width:20px;height:20px;display:block;margin:auto;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.cl-leas::before{background:#0a84ff}
+.cl-tank::before{background:#ff9f0a}
+.cl-sonst::before{background:#8e8e93}
+#costChart{width:100%;height:auto;display:block}
+.sharebar{display:flex;height:14px;border-radius:7px;overflow:hidden;margin:12px 0 4px;background:#eee}
 .head{display:flex;justify-content:space-between;align-items:center}
 .head h3{margin:0}
 .plus{width:40px;height:40px;border-radius:50%;border:none;background:#0a84ff;color:#fff;font-size:28px;line-height:1;padding:0;margin:0}
@@ -118,6 +123,18 @@ small{color:#666}
 <h3 class="ttl">Kosten pro Kilometer</h3>
 <div id="cpk" class="big">–</div>
 <div id="cpkInfo"></div>
+</div>
+
+<div class="card">
+<h3 class="ttl">Kosten je Monat</h3>
+<svg id="costChart" viewBox="0 0 340 220" xmlns="http://www.w3.org/2000/svg"></svg>
+<div class="legend">
+<span class="cl-leas">Leasing und Fixkosten</span>
+<span class="cl-tank">Sprit</span>
+<span class="cl-sonst">Sonstiges</span>
+</div>
+<div id="shareBar" class="sharebar"></div>
+<div id="shareInfo"></div>
 </div>
 
 <div class="card">
@@ -467,6 +484,64 @@ function consumptionMap(c){
   return res;
 }
 
+/* ---------- Kostendiagramm: gestapelte Balken je Leasingmonat ---------- */
+function drawCostChart(c, elapsed){
+  const svg = document.getElementById('costChart');
+  const monthly = c.rate + c.other;
+  const nMonths = Math.max(1, Math.ceil(c.months));
+  const t0 = new Date(c.start).getTime();
+  const MS = 30.4375*86400000;
+  const buckets = [];
+  for(let m=0;m<nMonths;m++) buckets.push({leas:0, tank:0, sonst:0});
+
+  for(let m=0;m<nMonths;m++){
+    const daysIn = Math.max(0, Math.min(elapsed/30.4375, m+1) - m);
+    buckets[m].leas = monthly * daysIn;
+  }
+  c.fills.forEach(f=>{
+    let m = Math.floor((new Date(f.date).getTime() - t0)/MS);
+    m = Math.max(0, Math.min(nMonths-1, m));
+    if(f.type==='tank') buckets[m].tank += f.cost;
+    else if(f.type==='sonst') buckets[m].sonst += f.cost;
+  });
+
+  const W=340, H=220, L=44, R=10, T=12, B=28;
+  const pw=W-L-R, ph=H-T-B;
+  const maxV = Math.max(1, ...buckets.map(b=>b.leas+b.tank+b.sonst)) * 1.1;
+  const Y = v => T + ph - (v/maxV)*ph;
+  const slot = pw / nMonths;
+  const bw = Math.min(40, slot*0.65);
+  let s = '';
+  for(let i=0;i<=4;i++){
+    const v = maxV*i/4, y = Y(v);
+    s += '<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y+'" y2="'+y+'" stroke="#e5e5ea"/>';
+    s += '<text x="'+(L-6)+'" y="'+(y+4)+'" font-size="10" text-anchor="end" fill="#666">'+fmt(v)+'</text>';
+  }
+  buckets.forEach((b,i)=>{
+    const x = L + slot*i + (slot-bw)/2;
+    let acc = 0;
+    [['leas','#0a84ff'],['tank','#ff9f0a'],['sonst','#8e8e93']].forEach(([k,col])=>{
+      const v = b[k]; if(v<=0) return;
+      const y1 = Y(acc+v), y0 = Y(acc);
+      s += '<rect x="'+x+'" y="'+y1+'" width="'+bw+'" height="'+Math.max(0.5,y0-y1)+'" fill="'+col+'" rx="2"/>';
+      acc += v;
+    });
+    const tot = b.leas+b.tank+b.sonst;
+    if(tot>0) s += '<text x="'+(x+bw/2)+'" y="'+(Y(tot)-4)+'" font-size="9" text-anchor="middle" fill="#444">'+fmt(tot)+'</text>';
+    s += '<text x="'+(x+bw/2)+'" y="'+(H-10)+'" font-size="10" text-anchor="middle" fill="#666">M'+(i+1)+'</text>';
+  });
+  svg.innerHTML = s;
+
+  const sum = {leas:0,tank:0,sonst:0};
+  buckets.forEach(b=>{ sum.leas+=b.leas; sum.tank+=b.tank; sum.sonst+=b.sonst; });
+  const all = sum.leas+sum.tank+sum.sonst;
+  const bar = document.getElementById('shareBar');
+  if(all>0){
+    bar.innerHTML = '<div style="width:'+(sum.leas/all*100)+'%;background:#0a84ff"></div><div style="width:'+(sum.tank/all*100)+'%;background:#ff9f0a"></div><div style="width:'+(sum.sonst/all*100)+'%;background:#8e8e93"></div>';
+    document.getElementById('shareInfo').innerHTML = '<small>Leasing und Fixkosten '+fmt(sum.leas/all*100)+' % ('+fmt(sum.leas,2)+' €), Sprit '+fmt(sum.tank/all*100)+' % ('+fmt(sum.tank,2)+' €), Sonstiges '+fmt(sum.sonst/all*100)+' % ('+fmt(sum.sonst,2)+' €)</small>';
+  } else { bar.innerHTML=''; document.getElementById('shareInfo').innerHTML=''; }
+}
+
 function render(){
   const sel = document.getElementById('carSelect');
   sel.innerHTML = '';
@@ -509,6 +584,7 @@ function render(){
   else { w.innerHTML = '<p class="gut">Prognose bis Vertragsende: ca. ' + fmt(forecast) + ' km. Das passt.</p>'; }
 
   drawChart(c);
+  drawCostChart(c, elapsed);
 
   const fuelCost = c.fills.filter(f=>f.type==='tank').reduce((s,f)=>s+f.cost,0);
   const otherCost = c.fills.filter(f=>f.type==='sonst').reduce((s,f)=>s+f.cost,0);
