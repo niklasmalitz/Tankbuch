@@ -38,22 +38,28 @@ small{color:#666}
 
 <div class="card">
 <select id="carSelect"></select>
-<button class="sec" onclick="showForm('carForm')">+ Neues Fahrzeug</button>
-<button class="sec" onclick="renameCar()">Fahrzeug umbenennen</button>
+<button class="sec" onclick="newCarForm()">+ Neues Fahrzeug</button>
+<button class="sec" onclick="editCarForm()">Fahrzeugdaten ändern</button>
 <button class="sec" onclick="toggleArchive()">Fahrzeug abschließen / wieder öffnen</button>
 </div>
 
 <div id="carForm" class="card hidden">
-<h3>Neues Leasingfahrzeug</h3>
+<h3 id="carFormTitle">Neues Leasingfahrzeug</h3>
+<small>Name</small>
 <input id="cName" placeholder="Name, z. B. Leasing Golf">
 <small>Leasingbeginn</small>
 <input id="cStart" type="date">
-<input id="cMonths" type="number" placeholder="Laufzeit in Monaten, z. B. 6">
-<input id="cLimit" type="number" placeholder="Erlaubte Gesamtkilometer">
-<input id="cOdo" type="number" placeholder="Tachostand bei Übernahme">
-<input id="cRate" type="number" step="0.01" placeholder="Leasingrate pro Monat in € (optional)">
-<input id="cOther" type="number" step="0.01" placeholder="Sonstige Kosten pro Monat, z. B. Versicherung (optional)">
-<button onclick="addCar()">Speichern</button>
+<small>Laufzeit in Monaten</small>
+<input id="cMonths" type="number" placeholder="z. B. 6">
+<small>Erlaubte Gesamtkilometer</small>
+<input id="cLimit" type="number" placeholder="z. B. 5000">
+<small>Tachostand bei Übernahme (km)</small>
+<input id="cOdo" type="number" placeholder="z. B. 120">
+<small>Leasingrate pro Monat in € (optional)</small>
+<input id="cRate" type="number" step="0.01" placeholder="z. B. 399">
+<small>Sonstige Kosten pro Monat in €, z. B. Versicherung (optional)</small>
+<input id="cOther" type="number" step="0.01" placeholder="z. B. 60">
+<button onclick="saveCar()">Speichern</button>
 <button class="sec" onclick="hideForm('carForm')">Abbrechen</button>
 </div>
 
@@ -115,8 +121,9 @@ small{color:#666}
 let db = JSON.parse(localStorage.getItem('tankbuch') || '{"cars":[],"current":null}');
 let showArchived = false;
 let editIndex = null;
+let editingCarId = null;
 
-/* Alte Daten (Version mit nur Tankeinträgen) auf das neue Format bringen */
+/* Alte Daten auf das neue Format bringen */
 db.cars.forEach(c=>{
   c.fills = c.fills || [];
   c.fills.forEach(f=>{ if(!f.type) f.type='tank'; });
@@ -130,10 +137,53 @@ function fmt(n,d=0){ return Number(n).toLocaleString('de-DE',{minimumFractionDig
 function days(a,b){ return (b-a)/86400000; }
 function typeName(t){ return t==='tank'?'Tanken':(t==='km'?'Kilometerstand':'Sonstiges'); }
 
-function renameCar(){
+/* ---------- Fahrzeug anlegen / ändern ---------- */
+function fillCarForm(c){
+  document.getElementById('cName').value  = c ? c.name : '';
+  document.getElementById('cStart').value = c ? c.start : '';
+  document.getElementById('cMonths').value = c ? c.months : '';
+  document.getElementById('cLimit').value = c ? c.limit : '';
+  document.getElementById('cOdo').value   = c ? c.odo0 : '';
+  document.getElementById('cRate').value  = c ? (c.rate || '') : '';
+  document.getElementById('cOther').value = c ? (c.other || '') : '';
+}
+
+function newCarForm(){
+  editingCarId = null;
+  document.getElementById('carFormTitle').textContent = 'Neues Leasingfahrzeug';
+  fillCarForm(null);
+  showForm('carForm');
+  document.getElementById('carForm').scrollIntoView({behavior:'smooth'});
+}
+
+function editCarForm(){
   const c = car(); if(!c){ alert('Erst ein Fahrzeug anlegen.'); return; }
-  const n = prompt('Neuer Name für das Fahrzeug:', c.name);
-  if(n && n.trim()){ c.name = n.trim(); save(); render(); }
+  editingCarId = c.id;
+  document.getElementById('carFormTitle').textContent = 'Fahrzeugdaten ändern';
+  fillCarForm(c);
+  showForm('carForm');
+  document.getElementById('carForm').scrollIntoView({behavior:'smooth'});
+}
+
+function saveCar(){
+  const vals = {
+    name: document.getElementById('cName').value.trim() || 'Fahrzeug',
+    start: document.getElementById('cStart').value,
+    months: +document.getElementById('cMonths').value,
+    limit: +document.getElementById('cLimit').value,
+    odo0: +document.getElementById('cOdo').value || 0,
+    rate: +document.getElementById('cRate').value || 0,
+    other: +document.getElementById('cOther').value || 0
+  };
+  if(!vals.start || !vals.months || !vals.limit){ alert('Bitte Beginn, Laufzeit und Kilometerlimit angeben.'); return; }
+  if(editingCarId===null){
+    const c = Object.assign({ id: Date.now(), archived:false, fills:[] }, vals);
+    db.cars.push(c); db.current = c.id;
+  } else {
+    const c = db.cars.find(x=>x.id===editingCarId);
+    Object.assign(c, vals);
+  }
+  save(); editingCarId = null; hideForm('carForm'); render();
 }
 
 function toggleArchive(){
@@ -141,22 +191,6 @@ function toggleArchive(){
   c.archived = !c.archived; save();
   if(c.archived){ const open = db.cars.find(x=>!x.archived); db.current = open ? open.id : c.id; save(); }
   render();
-}
-
-function addCar(){
-  const c = {
-    id: Date.now(),
-    name: document.getElementById('cName').value || 'Fahrzeug',
-    start: document.getElementById('cStart').value,
-    months: +document.getElementById('cMonths').value,
-    limit: +document.getElementById('cLimit').value,
-    odo0: +document.getElementById('cOdo').value || 0,
-    rate: +document.getElementById('cRate').value || 0,
-    other: +document.getElementById('cOther').value || 0,
-    archived: false, fills: []
-  };
-  if(!c.start || !c.months || !c.limit){ alert('Bitte Beginn, Laufzeit und Kilometerlimit angeben.'); return; }
-  db.cars.push(c); db.current = c.id; save(); hideForm('carForm'); render();
 }
 
 /* ---------- Einträge: anlegen, ändern, löschen ---------- */
@@ -239,7 +273,6 @@ function drawChart(c){
   const t1 = t0 + totalDays*86400000;
   const sollAt = t => c.limit * Math.max(0,Math.min(1,(t-t0)/(t1-t0)));
 
-  /* Ist-Punkte: Start + alle Einträge mit Tachostand */
   const pts = [{t:t0, v:0}];
   c.fills.forEach(f=>{ if(f.odo) pts.push({t:new Date(f.date).getTime(), v:f.odo-c.odo0}); });
   pts.sort((a,b)=>a.t-b.t);
@@ -316,7 +349,6 @@ function render(){
   document.getElementById('main').classList.toggle('hidden', !car());
   const c = car(); if(!c) return;
 
-  /* höchster Tachostand aus allen Einträgen, die einen haben */
   const odos = c.fills.filter(f=>f.odo).map(f=>f.odo);
   const lastOdo = odos.length ? Math.max(...odos) : c.odo0;
   const driven = lastOdo - c.odo0;
@@ -341,7 +373,6 @@ function render(){
 
   drawChart(c);
 
-  /* Kosten: Sprit + Sonstiges + Fixkosten, geteilt durch gefahrene km */
   const fuelCost = c.fills.filter(f=>f.type==='tank').reduce((s,f)=>s+f.cost,0);
   const otherCost = c.fills.filter(f=>f.type==='sonst').reduce((s,f)=>s+f.cost,0);
   const monthsElapsed = elapsed / 30.4375;
