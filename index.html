@@ -38,7 +38,7 @@ small{color:#666}
 .platebar{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px}
 .platebar .plate{margin:0;font-size:20px}
 .btns{display:flex;gap:8px;margin-left:auto}
-.ttl{font-size:13px;font-weight:600;color:#666;text-transform:uppercase;letter-spacing:.04em;margin:0 0 6px}
+.ttl{font-size:18px;font-weight:700;color:#111;margin:0 0 10px}
 .plus.sec{background:#e5e5ea;color:#111}
 .plus svg{width:20px;height:20px;display:block;margin:auto;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .cl-leas::before{background:#0a84ff}
@@ -527,7 +527,10 @@ function drawCostChart(c, elapsed){
       acc += v;
     });
     const tot = b.leas+b.tank+b.sonst;
-    if(tot>0) s += '<text x="'+(x+bw/2)+'" y="'+(Y(tot)-4)+'" font-size="9" text-anchor="middle" fill="#444">'+fmt(tot)+'</text>';
+    if(tot>0){
+      const grand = buckets.reduce((a,x2)=>a+x2.leas+x2.tank+x2.sonst,0);
+      s += '<text x="'+(x+bw/2)+'" y="'+(Y(tot)-4)+'" font-size="10" font-weight="600" text-anchor="middle" fill="#444">'+fmt(tot/grand*100)+' %</text>';
+    }
     s += '<text x="'+(x+bw/2)+'" y="'+(H-10)+'" font-size="10" text-anchor="middle" fill="#666">M'+(i+1)+'</text>';
   });
   svg.innerHTML = s;
@@ -571,8 +574,8 @@ function render(){
   const diff = allowedToDate - driven;
 
   const k = document.getElementById('konto');
-  if(diff >= 0){ k.className='big gut'; k.textContent = 'plus ' + fmt(diff) + ' km Guthaben'; }
-  else { k.className='big schuld'; k.textContent = 'minus ' + fmt(-diff) + ' km Schuld'; }
+  if(diff >= 0){ k.className='big gut'; k.textContent = fmt(diff) + ' km Guthaben'; }
+  else { k.className='big schuld'; k.textContent = fmt(-diff) + ' km Schuld'; }
   document.getElementById('kontoInfo').innerHTML =
     '<small>Gefahren: ' + fmt(driven) + ' km von ' + fmt(c.limit) + ' km<br>Noch frei bis Vertragsende: ' + fmt(Math.max(0,c.limit-driven)) + ' km</small>';
 
