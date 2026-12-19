@@ -114,6 +114,8 @@ small{color:#666}
 <option value="sonst">Sonstige Kosten (z. B. Waschen)</option>
 </select>
 <input id="eDate" type="date">
+<small>Uhrzeit (Stunden:Minuten)</small>
+<input id="eTime" type="time">
 <input id="eOdo" type="text" inputmode="numeric" placeholder="Aktueller Tachostand (km)">
 <input id="eLiter" type="text" inputmode="decimal" placeholder="Liter (2 Nachkommastellen, z. B. 42,37)">
 <input id="eText" placeholder="Bezeichnung, z. B. Autowäsche">
@@ -149,6 +151,9 @@ db.cars.forEach(c=>{
 });
 
 function save(){ localStorage.setItem('tankbuch', JSON.stringify(db)); }
+/* Datum als TT.MM.JJJJ anzeigen (gespeichert wird weiter JJJJ-MM-TT) */
+function fmtDate(s){ if(!s) return ''; const p = s.split('-'); return p.length===3 ? p[2]+'.'+p[1]+'.'+p[0] : s; }
+function nowTime(){ const d = new Date(); return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); }
 /* Zahl aus Textfeld lesen, Komma oder Punkt als Dezimaltrenner */
 function num(id){ const v = document.getElementById(id).value.trim().replace(',', '.'); const n = parseFloat(v); return isNaN(n) ? 0 : n; }
 function showForm(id){ document.getElementById(id).classList.remove('hidden'); }
@@ -262,6 +267,7 @@ function typeChanged(){
 function clearForm(){
   ['eOdo','eLiter','eText','eCost'].forEach(i=>document.getElementById(i).value='');
   document.getElementById('eDate').value = new Date().toISOString().slice(0,10);
+  document.getElementById('eTime').value = nowTime();
 }
 
 function saveEntry(){
@@ -270,6 +276,7 @@ function saveEntry(){
   const e = {
     type: t,
     date: document.getElementById('eDate').value || new Date().toISOString().slice(0,10),
+    time: document.getElementById('eTime').value || '',
     odo: num('eOdo'),
     liter: t==='tank' ? num('eLiter') : 0,
     text: t==='sonst' ? document.getElementById('eText').value : '',
@@ -282,7 +289,7 @@ function saveEntry(){
 }
 
 function sortEntries(c){
-  c.fills.sort((a,b)=> a.date<b.date ? -1 : a.date>b.date ? 1 : (a.odo-b.odo));
+  c.fills.sort((a,b)=>{ const ka = a.date+' '+(a.time||'00:00'), kb = b.date+' '+(b.time||'00:00'); return ka<kb ? -1 : ka>kb ? 1 : (a.odo-b.odo); });
 }
 
 function editEntry(i){
@@ -291,6 +298,7 @@ function editEntry(i){
   document.getElementById('eType').value = e.type;
   typeChanged();
   document.getElementById('eDate').value = e.date;
+  document.getElementById('eTime').value = e.time || '';
   document.getElementById('eOdo').value = e.odo ? String(e.odo).replace('.', ',') : '';
   document.getElementById('eLiter').value = e.liter ? String(e.liter).replace('.', ',') : '';
   document.getElementById('eText').value = e.text || '';
@@ -356,8 +364,8 @@ function drawChart(c){
     s += '<text x="'+(L-6)+'" y="'+(y+4)+'" font-size="10" text-anchor="end" fill="#666">'+fmt(v)+'</text>';
   }
   const d0 = new Date(t0), d1 = new Date(t1);
-  s += '<text x="'+L+'" y="'+(H-10)+'" font-size="10" fill="#666">'+d0.toLocaleDateString('de-DE')+'</text>';
-  s += '<text x="'+(W-R)+'" y="'+(H-10)+'" font-size="10" text-anchor="end" fill="#666">'+d1.toLocaleDateString('de-DE')+'</text>';
+  s += '<text x="'+L+'" y="'+(H-10)+'" font-size="10" fill="#666">'+d0.toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'})+'</text>';
+  s += '<text x="'+(W-R)+'" y="'+(H-10)+'" font-size="10" text-anchor="end" fill="#666">'+d1.toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'})+'</text>';
 
   function istAt(t){
     if(t<=pts[0].t) return pts[0].v;
@@ -508,11 +516,12 @@ function render(){
   const items = [];
   c.fills.forEach((f,i)=>items.push({kind:'entry', f, i, date:f.date}));
   leasingRows.forEach(l=>items.push({kind:'leasing', l, date:l.date}));
-  items.sort((a,b)=> a.date<b.date ? 1 : a.date>b.date ? -1 : 0);
+  items.forEach(it=>{ it.key = it.date + ' ' + ((it.f && it.f.time) || '00:00'); });
+  items.sort((a,b)=> a.key<b.key ? 1 : a.key>b.key ? -1 : 0);
   items.forEach(it=>{
     if(it.kind==='leasing'){
       const r = document.createElement('div'); r.className='row'; r.style.cursor='default';
-      r.innerHTML = '<span><span class="tag">Leasing</span>'+it.date+'<br><small>Monat '+it.l.month+': Rate '+fmt(c.rate,2)+' € + sonstige '+fmt(c.other,2)+' €</small></span><span class="right">'+fmt(monthly,2)+' €</span>';
+      r.innerHTML = '<span><span class="tag">Leasing</span>'+fmtDate(it.date)+'<br><small>Monat '+it.l.month+': Rate '+fmt(c.rate,2)+' € + sonstige '+fmt(c.other,2)+' €</small></span><span class="right">'+fmt(monthly,2)+' €</span>';
       list.appendChild(r);
     } else {
       const f = it.f, i = it.i;
@@ -525,7 +534,7 @@ function render(){
       else if(f.type==='km') detail = fmt(f.odo)+' km';
       else detail = (f.text||'Sonstiges') + (f.odo ? ', '+fmt(f.odo)+' km' : '');
       const cost = f.type==='km' ? '' : fmt(f.cost,2)+' €';
-      r.innerHTML = '<span><span class="tag '+f.type+'">'+typeName(f.type)+'</span>'+f.date+'<br><small>'+detail+'</small></span><span class="right">'+cost+'</span>';
+      r.innerHTML = '<span><span class="tag '+f.type+'">'+typeName(f.type)+'</span>'+fmtDate(f.date)+(f.time ? ', '+f.time+' Uhr' : '')+'<br><small>'+detail+'</small></span><span class="right">'+cost+'</span>';
       r.onclick = ()=>editEntry(i);
       list.appendChild(r);
     }
