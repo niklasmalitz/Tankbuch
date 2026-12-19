@@ -75,8 +75,6 @@ small{color:#666}
 </div>
 
 <div id="main">
-<div class="card" id="leasingNow"></div>
-
 <div class="card">
 <div id="kontoLabel"><small>Kilometerkonto</small></div>
 <div id="konto" class="big">–</div>
@@ -482,18 +480,7 @@ function render(){
 
   /* Leasing: laufender Monat tagesaktuell (oben) */
   const monthly = c.rate + c.other;
-  const ln = document.getElementById('leasingNow');
-  if(monthly > 0){
-    const fullMonths = Math.min(c.months, Math.floor(elapsed / 30.4375));
-    const dayInMonth = Math.floor(elapsed - fullMonths*30.4375) + 1;
-    const costNow = monthly * (elapsed - fullMonths*30.4375) / 30.4375;
-    if(elapsed >= totalDays){
-      ln.innerHTML = '<small>Leasing: Vertrag beendet</small><div class="big">' + fmt(monthly*c.months,2) + ' €</div><small>Gesamte Leasing- und Fixkosten über ' + c.months + ' Monate</small>';
-    } else {
-      ln.innerHTML = '<small>Leasing: laufender Monat ' + (fullMonths+1) + ', Tag ' + dayInMonth + '</small><div class="big">' + fmt(costNow,2) + ' €</div><small>von ' + fmt(monthly,2) + ' € pro Monat (Rate ' + fmt(c.rate,2) + ' € + sonstige ' + fmt(c.other,2) + ' €)</small>';
-    }
-    ln.classList.remove('hidden');
-  } else { ln.classList.add('hidden'); }
+  /* laufender Leasingmonat steht weiter unten als erste Zeile der Liste */
 
   /* Leasing: Zeile nach jedem vollen Monat in der Eintragsliste */
   const leasingRows = [];
@@ -506,6 +493,18 @@ function render(){
   }
 
   const list = document.getElementById('list'); list.innerHTML='';
+
+  /* Laufender Leasingmonat: tagesaktuell, steht ganz oben in der Liste */
+  if(monthly > 0 && elapsed < totalDays){
+    const fullMonths = Math.floor(elapsed / 30.4375);
+    const partDays = elapsed - fullMonths*30.4375;
+    const dayInMonth = Math.floor(partDays) + 1;
+    const costNow = monthly * partDays / 30.4375;
+    const r0 = document.createElement('div'); r0.className='row'; r0.style.cursor='default'; r0.style.background='#f6faff';
+    r0.innerHTML = '<span><span class="tag">Leasing</span>heute<br><small>Monat '+(fullMonths+1)+', Tag '+dayInMonth+' (laufend): Rate '+fmt(c.rate,2)+' € + sonstige '+fmt(c.other,2)+' € pro Monat</small></span><span class="right">'+fmt(costNow,2)+' €</span>';
+    list.appendChild(r0);
+  }
+
   const items = [];
   c.fills.forEach((f,i)=>items.push({kind:'entry', f, i, date:f.date}));
   leasingRows.forEach(l=>items.push({kind:'leasing', l, date:l.date}));
