@@ -31,6 +31,7 @@ small{color:#666}
 .tag{display:inline-block;font-size:12px;border-radius:6px;padding:2px 7px;margin-right:6px;background:#e5e5ea;color:#333}
 .tag.tank{background:#d6e9ff}.tag.km{background:#dff3e0}.tag.sonst{background:#fdebc8}
 .hint{font-size:13px;color:#666;margin:2px 0 8px}
+.right{text-align:right}
 </style>
 </head>
 <body>
@@ -89,6 +90,12 @@ small{color:#666}
 </div>
 
 <div class="card">
+<small>Verbrauch</small>
+<div id="verbrauch" class="big">–</div>
+<div id="verbrauchInfo"></div>
+</div>
+
+<div class="card">
 <h3 id="formTitle">Eintrag hinzufügen</h3>
 <select id="eType" onchange="typeChanged()">
 <option value="tank">Tanken</option>
@@ -97,7 +104,7 @@ small{color:#666}
 </select>
 <input id="eDate" type="date">
 <input id="eOdo" type="number" placeholder="Aktueller Tachostand (km)">
-<input id="eLiter" type="number" step="0.01" placeholder="Liter">
+<input id="eLiter" type="number" step="0.01" placeholder="Liter (2 Nachkommastellen, z. B. 42,37)">
 <input id="eText" placeholder="Bezeichnung, z. B. Autowäsche">
 <input id="eCost" type="number" step="0.01" placeholder="Kosten in €">
 <button id="eSave" onclick="saveEntry()">Speichern</button>
@@ -340,6 +347,23 @@ function drawChart(c){
   svg.innerHTML = s;
 }
 
+/* ---------- Verbrauch: Liter einer Tankung / Kilometer seit dem vorherigen Eintrag mit Tachostand ---------- */
+function consumptionMap(c){
+  /* gibt pro Eintragsindex den Verbrauch in l/100 km zurück (oder null) */
+  const res = {};
+  let prevOdo = c.odo0;
+  c.fills.forEach((f,i)=>{
+    if(f.odo){
+      if(f.type==='tank' && f.liter>0){
+        const km = f.odo - prevOdo;
+        res[i] = km>0 ? f.liter / km * 100 : null;
+      }
+      prevOdo = f.odo;
+    }
+  });
+  return res;
+}
+
 function render(){
   const sel = document.getElementById('carSelect');
   sel.innerHTML = '';
@@ -381,15 +405,37 @@ function render(){
   document.getElementById('cpk').textContent = driven>0 ? fmt(total/driven,2) + ' € / km' : '–';
   document.getElementById('cpkInfo').innerHTML = '<small>Gesamt: ' + fmt(total,2) + ' €<br>Sprit ' + fmt(fuelCost,2) + ' €, Sonstiges ' + fmt(otherCost,2) + ' €, Fixkosten ' + fmt(fixed,2) + ' €<br>Nur Sprit: ' + (driven>0 ? fmt(fuelCost/driven,2) : '–') + ' € / km</small>';
 
+  /* Verbrauch gesamt (ohne die erste Tankung ohne Vorgänger ist hier nicht nötig, da odo0 der Start ist) */
+  const cons = consumptionMap(c);
+  let sumL = 0, sumKm = 0, lastCons = null, lastIdx = -1;
+  let prevOdo = c.odo0;
+  c.fills.forEach((f,i)=>{
+    if(f.odo){
+      if(f.type==='tank' && f.liter>0 && cons[i]!=null){ sumL += f.liter; sumKm += (f.odo - prevOdo); lastCons = cons[i]; lastIdx = i; }
+      prevOdo = f.odo;
+    }
+  });
+  const totalLiters = c.fills.filter(f=>f.type==='tank').reduce((s,f)=>s+f.liter,0);
+  const avgPrice = totalLiters>0 ? fuelCost/totalLiters : null;
+  document.getElementById('verbrauch').textContent = sumKm>0 ? fmt(sumL/sumKm*100,2) + ' l / 100 km' : '–';
+  document.getElementById('verbrauchInfo').innerHTML = '<small>' +
+    (lastCons!=null ? 'Letzte Tankung: ' + fmt(lastCons,2) + ' l / 100 km<br>' : '') +
+    'Getankt gesamt: ' + fmt(totalLiters,2) + ' l' +
+    (avgPrice!=null ? '<br>Durchschnittspreis: ' + fmt(avgPrice,3) + ' € / l' : '') + '</small>';
+
   const list = document.getElementById('list'); list.innerHTML='';
   c.fills.map((f,i)=>({f,i})).reverse().forEach(({f,i})=>{
     const r = document.createElement('div'); r.className='row';
     let detail = '';
-    if(f.type==='tank') detail = fmt(f.odo)+' km, '+fmt(f.liter,1)+' l';
+    if(f.type==='tank'){
+      detail = fmt(f.odo)+' km, '+fmt(f.liter,2)+' l';
+      if(f.liter>0 && f.cost>0) detail += ', '+fmt(f.cost/f.liter,3)+' €/l';
+      if(cons[i]!=null) detail += '<br>'+fmt(cons[i],2)+' l/100 km';
+    }
     else if(f.type==='km') detail = fmt(f.odo)+' km';
     else detail = (f.text||'Sonstiges') + (f.odo ? ', '+fmt(f.odo)+' km' : '');
     const cost = f.type==='km' ? '' : fmt(f.cost,2)+' €';
-    r.innerHTML = '<span><span class="tag '+f.type+'">'+typeName(f.type)+'</span>'+f.date+'<br><small>'+detail+'</small></span><span>'+cost+'</span>';
+    r.innerHTML = '<span><span class="tag '+f.type+'">'+typeName(f.type)+'</span>'+f.date+'<br><small>'+detail+'</small></span><span class="right">'+cost+'</span>';
     r.onclick = ()=>editEntry(i);
     list.appendChild(r);
   });
