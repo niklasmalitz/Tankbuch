@@ -18,7 +18,7 @@ button.red{background:#ff3b30}
 .card{background:#fff;border-radius:14px;margin:14px;padding:16px}
 .big{font-size:30px;font-weight:700;margin:6px 0}
 .gut{color:#1a9e3a}.schuld{color:#e0271b}
-.row{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #eee;font-size:15px}
+.row{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid #eee;font-size:15px;cursor:pointer}
 .hidden{display:none}
 small{color:#666}
 #chart{width:100%;height:auto;display:block}
@@ -28,6 +28,9 @@ small{color:#666}
 .l-soll::before{background:repeating-linear-gradient(90deg,#555 0 4px,transparent 4px 7px);height:2px!important}
 .l-gut::before{background:rgba(26,158,58,.35)}
 .l-schuld::before{background:rgba(224,39,27,.35)}
+.tag{display:inline-block;font-size:12px;border-radius:6px;padding:2px 7px;margin-right:6px;background:#e5e5ea;color:#333}
+.tag.tank{background:#d6e9ff}.tag.km{background:#dff3e0}.tag.sonst{background:#fdebc8}
+.hint{font-size:13px;color:#666;margin:2px 0 8px}
 </style>
 </head>
 <body>
@@ -74,22 +77,30 @@ small{color:#666}
 </div>
 
 <div class="card">
-<small>Kosten pro Kilometer</small>
+<small>Kosten pro Kilometer (alles zusammen)</small>
 <div id="cpk" class="big">–</div>
 <div id="cpkInfo"></div>
 </div>
 
 <div class="card">
-<h3>Tanken eintragen</h3>
-<input id="fDate" type="date">
-<input id="fOdo" type="number" placeholder="Aktueller Tachostand (km)">
-<input id="fLiter" type="number" step="0.01" placeholder="Liter">
-<input id="fCost" type="number" step="0.01" placeholder="Gesamtkosten in €">
-<button onclick="addFill()">Tanken speichern</button>
+<h3 id="formTitle">Eintrag hinzufügen</h3>
+<select id="eType" onchange="typeChanged()">
+<option value="tank">Tanken</option>
+<option value="km">Nur Kilometerstand</option>
+<option value="sonst">Sonstige Kosten (z. B. Waschen)</option>
+</select>
+<input id="eDate" type="date">
+<input id="eOdo" type="number" placeholder="Aktueller Tachostand (km)">
+<input id="eLiter" type="number" step="0.01" placeholder="Liter">
+<input id="eText" placeholder="Bezeichnung, z. B. Autowäsche">
+<input id="eCost" type="number" step="0.01" placeholder="Kosten in €">
+<button id="eSave" onclick="saveEntry()">Speichern</button>
+<button id="eCancel" class="sec hidden" onclick="cancelEdit()">Bearbeitung abbrechen</button>
 </div>
 
 <div class="card">
 <h3>Einträge</h3>
+<div class="hint">Auf einen Eintrag tippen, um ihn zu ändern oder zu löschen.</div>
 <div id="list"></div>
 </div>
 </div>
@@ -103,12 +114,21 @@ small{color:#666}
 <script>
 let db = JSON.parse(localStorage.getItem('tankbuch') || '{"cars":[],"current":null}');
 let showArchived = false;
+let editIndex = null;
+
+/* Alte Daten (Version mit nur Tankeinträgen) auf das neue Format bringen */
+db.cars.forEach(c=>{
+  c.fills = c.fills || [];
+  c.fills.forEach(f=>{ if(!f.type) f.type='tank'; });
+});
+
 function save(){ localStorage.setItem('tankbuch', JSON.stringify(db)); }
 function showForm(id){ document.getElementById(id).classList.remove('hidden'); }
 function hideForm(id){ document.getElementById(id).classList.add('hidden'); }
 function car(){ return db.cars.find(c => c.id === db.current); }
 function fmt(n,d=0){ return Number(n).toLocaleString('de-DE',{minimumFractionDigits:d,maximumFractionDigits:d}); }
 function days(a,b){ return (b-a)/86400000; }
+function typeName(t){ return t==='tank'?'Tanken':(t==='km'?'Kilometerstand':'Sonstiges'); }
 
 function renameCar(){
   const c = car(); if(!c){ alert('Erst ein Fahrzeug anlegen.'); return; }
@@ -139,21 +159,75 @@ function addCar(){
   db.cars.push(c); db.current = c.id; save(); hideForm('carForm'); render();
 }
 
-function addFill(){
-  const c = car(); if(!c){ alert('Erst ein Fahrzeug anlegen.'); return; }
-  const f = {
-    date: document.getElementById('fDate').value || new Date().toISOString().slice(0,10),
-    odo: +document.getElementById('fOdo').value,
-    liter: +document.getElementById('fLiter').value,
-    cost: +document.getElementById('fCost').value
-  };
-  if(!f.odo){ alert('Bitte den Tachostand eintragen.'); return; }
-  c.fills.push(f); c.fills.sort((a,b)=>a.odo-b.odo); save();
-  ['fOdo','fLiter','fCost'].forEach(i=>document.getElementById(i).value='');
-  render();
+/* ---------- Einträge: anlegen, ändern, löschen ---------- */
+function typeChanged(){
+  const t = document.getElementById('eType').value;
+  document.getElementById('eLiter').classList.toggle('hidden', t!=='tank');
+  document.getElementById('eText').classList.toggle('hidden', t!=='sonst');
+  document.getElementById('eCost').classList.toggle('hidden', t==='km');
+  document.getElementById('eOdo').placeholder = t==='sonst' ? 'Tachostand (km), optional' : 'Aktueller Tachostand (km)';
 }
 
-function delFill(i){ const c=car(); if(confirm('Eintrag löschen?')){ c.fills.splice(i,1); save(); render(); } }
+function clearForm(){
+  ['eOdo','eLiter','eText','eCost'].forEach(i=>document.getElementById(i).value='');
+  document.getElementById('eDate').value = new Date().toISOString().slice(0,10);
+}
+
+function saveEntry(){
+  const c = car(); if(!c){ alert('Erst ein Fahrzeug anlegen.'); return; }
+  const t = document.getElementById('eType').value;
+  const e = {
+    type: t,
+    date: document.getElementById('eDate').value || new Date().toISOString().slice(0,10),
+    odo: +document.getElementById('eOdo').value || 0,
+    liter: t==='tank' ? (+document.getElementById('eLiter').value || 0) : 0,
+    text: t==='sonst' ? document.getElementById('eText').value : '',
+    cost: t==='km' ? 0 : (+document.getElementById('eCost').value || 0)
+  };
+  if(t!=='sonst' && !e.odo){ alert('Bitte den Tachostand eintragen.'); return; }
+  if(t==='sonst' && !e.cost){ alert('Bitte die Kosten eintragen.'); return; }
+  if(editIndex===null){ c.fills.push(e); } else { c.fills[editIndex] = e; }
+  sortEntries(c); save(); cancelEdit(); render();
+}
+
+function sortEntries(c){
+  c.fills.sort((a,b)=> a.date<b.date ? -1 : a.date>b.date ? 1 : (a.odo-b.odo));
+}
+
+function editEntry(i){
+  const c = car(); const e = c.fills[i];
+  editIndex = i;
+  document.getElementById('eType').value = e.type;
+  typeChanged();
+  document.getElementById('eDate').value = e.date;
+  document.getElementById('eOdo').value = e.odo || '';
+  document.getElementById('eLiter').value = e.liter || '';
+  document.getElementById('eText').value = e.text || '';
+  document.getElementById('eCost').value = e.cost || '';
+  document.getElementById('formTitle').textContent = 'Eintrag ändern';
+  document.getElementById('eSave').textContent = 'Änderung speichern';
+  document.getElementById('eCancel').classList.remove('hidden');
+  if(!document.getElementById('eDel')){
+    const b = document.createElement('button'); b.id='eDel'; b.className='red'; b.textContent='Eintrag löschen'; b.onclick = ()=>deleteEntry();
+    document.getElementById('eCancel').after(b);
+  }
+  document.getElementById('eType').scrollIntoView({behavior:'smooth', block:'center'});
+}
+
+function deleteEntry(){
+  if(editIndex===null) return;
+  if(!confirm('Eintrag wirklich löschen?')) return;
+  car().fills.splice(editIndex,1); save(); cancelEdit(); render();
+}
+
+function cancelEdit(){
+  editIndex = null;
+  document.getElementById('formTitle').textContent = 'Eintrag hinzufügen';
+  document.getElementById('eSave').textContent = 'Speichern';
+  document.getElementById('eCancel').classList.add('hidden');
+  const d = document.getElementById('eDel'); if(d) d.remove();
+  clearForm(); typeChanged();
+}
 
 /* ---------- Diagramm ---------- */
 function drawChart(c){
@@ -165,13 +239,12 @@ function drawChart(c){
   const t1 = t0 + totalDays*86400000;
   const sollAt = t => c.limit * Math.max(0,Math.min(1,(t-t0)/(t1-t0)));
 
-  /* Ist-Punkte: Start + alle Tankeinträge */
+  /* Ist-Punkte: Start + alle Einträge mit Tachostand */
   const pts = [{t:t0, v:0}];
-  c.fills.forEach(f=>{ pts.push({t:new Date(f.date).getTime(), v:f.odo-c.odo0}); });
+  c.fills.forEach(f=>{ if(f.odo) pts.push({t:new Date(f.date).getTime(), v:f.odo-c.odo0}); });
   pts.sort((a,b)=>a.t-b.t);
   const now = Date.now();
   const last = pts[pts.length-1];
-  /* Ist-Linie bis heute fortführen, aber nie über das Vertragsende hinaus */
   const tEnd = Math.min(Math.max(now,last.t), t1);
   if(tEnd > last.t) pts.push({t:tEnd, v:last.v});
 
@@ -180,7 +253,6 @@ function drawChart(c){
   const Y = v => T + ph - (v/maxV)*ph;
 
   let s = '';
-  /* Gitter + Achsenbeschriftung */
   for(let i=0;i<=4;i++){
     const v = maxV*i/4, y = Y(v);
     s += '<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y+'" y2="'+y+'" stroke="#e5e5ea"/>';
@@ -190,7 +262,6 @@ function drawChart(c){
   s += '<text x="'+L+'" y="'+(H-10)+'" font-size="10" fill="#666">'+d0.toLocaleDateString('de-DE')+'</text>';
   s += '<text x="'+(W-R)+'" y="'+(H-10)+'" font-size="10" text-anchor="end" fill="#666">'+d1.toLocaleDateString('de-DE')+'</text>';
 
-  /* Ist-Wert an beliebiger Zeit (stufenlos linear zwischen den Punkten) */
   function istAt(t){
     if(t<=pts[0].t) return pts[0].v;
     for(let i=1;i<pts.length;i++){
@@ -202,7 +273,6 @@ function drawChart(c){
     return pts[pts.length-1].v;
   }
 
-  /* Sammle alle Zeitpunkte, an denen sich eine Linie knickt, plus Kreuzungen */
   const times = new Set([t0, tEnd]);
   pts.forEach(p=>times.add(p.t));
   const ts = Array.from(times).sort((a,b)=>a-b);
@@ -216,7 +286,6 @@ function drawChart(c){
     } else seg.push([a,b]);
   }
 
-  /* Flächen zwischen Soll und Ist: grün = Guthaben, rot = Schuld */
   seg.forEach(([a,b])=>{
     const mid = (a+b)/2;
     const gut = sollAt(mid) - istAt(mid) >= 0;
@@ -225,15 +294,12 @@ function drawChart(c){
     s += '<path d="'+path+'" fill="'+col+'"/>';
   });
 
-  /* Soll-Linie (gestrichelt) */
   s += '<line x1="'+X(t0)+'" y1="'+Y(0)+'" x2="'+X(t1)+'" y2="'+Y(c.limit)+'" stroke="#555" stroke-width="1.5" stroke-dasharray="5 4"/>';
 
-  /* Ist-Linie */
   const poly = pts.map(p=>X(p.t)+','+Y(p.v)).join(' ');
   s += '<polyline points="'+poly+'" fill="none" stroke="#0a84ff" stroke-width="2.5" stroke-linejoin="round"/>';
   pts.forEach(p=>{ s += '<circle cx="'+X(p.t)+'" cy="'+Y(p.v)+'" r="2.5" fill="#0a84ff"/>'; });
 
-  /* Heute-Markierung */
   if(now>=t0 && now<=t1){
     s += '<line x1="'+X(now)+'" x2="'+X(now)+'" y1="'+T+'" y2="'+(T+ph)+'" stroke="#999" stroke-dasharray="2 3"/>';
     s += '<text x="'+X(now)+'" y="'+(T+9)+'" font-size="9" text-anchor="middle" fill="#666">heute</text>';
@@ -250,7 +316,9 @@ function render(){
   document.getElementById('main').classList.toggle('hidden', !car());
   const c = car(); if(!c) return;
 
-  const lastOdo = c.fills.length ? c.fills[c.fills.length-1].odo : c.odo0;
+  /* höchster Tachostand aus allen Einträgen, die einen haben */
+  const odos = c.fills.filter(f=>f.odo).map(f=>f.odo);
+  const lastOdo = odos.length ? Math.max(...odos) : c.odo0;
   const driven = lastOdo - c.odo0;
   const startD = new Date(c.start);
   const totalDays = c.months * 30.4375;
@@ -273,24 +341,30 @@ function render(){
 
   drawChart(c);
 
-  const fuelCost = c.fills.reduce((s,f)=>s+f.cost,0);
+  /* Kosten: Sprit + Sonstiges + Fixkosten, geteilt durch gefahrene km */
+  const fuelCost = c.fills.filter(f=>f.type==='tank').reduce((s,f)=>s+f.cost,0);
+  const otherCost = c.fills.filter(f=>f.type==='sonst').reduce((s,f)=>s+f.cost,0);
   const monthsElapsed = elapsed / 30.4375;
   const fixed = (c.rate + c.other) * monthsElapsed;
-  const total = fuelCost + fixed;
+  const total = fuelCost + otherCost + fixed;
   document.getElementById('cpk').textContent = driven>0 ? fmt(total/driven,2) + ' € / km' : '–';
-  document.getElementById('cpkInfo').innerHTML = '<small>Nur Sprit: ' + (driven>0 ? fmt(fuelCost/driven,2) : '–') + ' € / km<br>Gesamt: ' + fmt(total,2) + ' € (Sprit ' + fmt(fuelCost,2) + ' € + Fixkosten ' + fmt(fixed,2) + ' €)</small>';
+  document.getElementById('cpkInfo').innerHTML = '<small>Gesamt: ' + fmt(total,2) + ' €<br>Sprit ' + fmt(fuelCost,2) + ' €, Sonstiges ' + fmt(otherCost,2) + ' €, Fixkosten ' + fmt(fixed,2) + ' €<br>Nur Sprit: ' + (driven>0 ? fmt(fuelCost/driven,2) : '–') + ' € / km</small>';
 
   const list = document.getElementById('list'); list.innerHTML='';
-  c.fills.slice().reverse().forEach((f,ri)=>{
-    const i = c.fills.length-1-ri;
+  c.fills.map((f,i)=>({f,i})).reverse().forEach(({f,i})=>{
     const r = document.createElement('div'); r.className='row';
-    r.innerHTML = '<span>' + f.date + '<br><small>' + fmt(f.odo) + ' km, ' + fmt(f.liter,1) + ' l</small></span><span>' + fmt(f.cost,2) + ' € <a href="#" onclick="delFill(' + i + ');return false">x</a></span>';
+    let detail = '';
+    if(f.type==='tank') detail = fmt(f.odo)+' km, '+fmt(f.liter,1)+' l';
+    else if(f.type==='km') detail = fmt(f.odo)+' km';
+    else detail = (f.text||'Sonstiges') + (f.odo ? ', '+fmt(f.odo)+' km' : '');
+    const cost = f.type==='km' ? '' : fmt(f.cost,2)+' €';
+    r.innerHTML = '<span><span class="tag '+f.type+'">'+typeName(f.type)+'</span>'+f.date+'<br><small>'+detail+'</small></span><span>'+cost+'</span>';
+    r.onclick = ()=>editEntry(i);
     list.appendChild(r);
   });
 }
 
-document.getElementById('carSelect').onchange = e => { db.current = +e.target.value; save(); render(); };
-document.getElementById('fDate').value = new Date().toISOString().slice(0,10);
+document.getElementById('carSelect').onchange = e => { db.current = +e.target.value; save(); cancelEdit(); render(); };
 
 function exportData(){
   const blob = new Blob([JSON.stringify(db)], {type:'application/json'});
@@ -300,10 +374,11 @@ function exportData(){
 function importData(e){
   const file = e.target.files[0]; if(!file) return;
   const r = new FileReader();
-  r.onload = () => { try{ db = JSON.parse(r.result); save(); render(); alert('Daten geladen.'); }catch(x){ alert('Datei nicht lesbar.'); } };
+  r.onload = () => { try{ db = JSON.parse(r.result); db.cars.forEach(c=>{ c.fills=c.fills||[]; c.fills.forEach(f=>{ if(!f.type) f.type='tank'; }); }); save(); render(); alert('Daten geladen.'); }catch(x){ alert('Datei nicht lesbar.'); } };
   r.readAsText(file);
 }
 if(!db.current && db.cars.length) db.current = db.cars[0].id;
+clearForm(); typeChanged();
 render();
 </script>
 </body>
