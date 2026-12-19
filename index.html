@@ -33,6 +33,12 @@ small{color:#666}
 .tag.tank{background:#d6e9ff}.tag.km{background:#dff3e0}.tag.sonst{background:#fdebc8}
 .hint{font-size:13px;color:#666;margin:2px 0 8px}
 .right{text-align:right}
+.head{display:flex;justify-content:space-between;align-items:center}
+.head h3{margin:0}
+.plus{width:40px;height:40px;border-radius:50%;border:none;background:#0a84ff;color:#fff;font-size:28px;line-height:1;padding:0;margin:0}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center;z-index:50}
+.overlay.hidden{display:none}
+.sheet{background:#fff;width:100%;max-width:520px;max-height:92vh;overflow-y:auto;border-radius:18px 18px 0 0;padding:16px 16px 28px}
 #carPhoto{width:100%;max-height:200px;object-fit:cover;border-radius:12px;margin-bottom:8px}
 .plate{display:inline-block;border:2px solid #111;border-radius:6px;padding:2px 10px;font-weight:700;letter-spacing:1px;background:#fff;margin:4px 0}
 </style>
@@ -106,7 +112,8 @@ small{color:#666}
 <div id="verbrauchInfo"></div>
 </div>
 
-<div class="card">
+<div id="entryOverlay" class="overlay hidden" onclick="if(event.target===this) cancelEdit()">
+<div class="sheet">
 <h3 id="formTitle">Eintrag hinzufügen</h3>
 <select id="eType" onchange="typeChanged()">
 <option value="tank">Tanken</option>
@@ -121,11 +128,12 @@ small{color:#666}
 <input id="eText" placeholder="Bezeichnung, z. B. Autowäsche">
 <input id="eCost" type="text" inputmode="decimal" placeholder="Kosten in €">
 <button id="eSave" onclick="saveEntry()">Speichern</button>
-<button id="eCancel" class="sec hidden" onclick="cancelEdit()">Bearbeitung abbrechen</button>
+<button id="eCancel" class="sec" onclick="cancelEdit()">Abbrechen</button>
+</div>
 </div>
 
 <div class="card">
-<h3>Einträge</h3>
+<div class="head"><h3>Einträge</h3><button class="plus" onclick="openNewEntry()" aria-label="Eintrag hinzufügen">+</button></div>
 <div class="hint">Auf einen Eintrag tippen, um ihn zu ändern oder zu löschen.</div>
 <div id="list"></div>
 </div>
@@ -305,12 +313,11 @@ function editEntry(i){
   document.getElementById('eCost').value = e.cost ? String(e.cost).replace('.', ',') : '';
   document.getElementById('formTitle').textContent = 'Eintrag ändern';
   document.getElementById('eSave').textContent = 'Änderung speichern';
-  document.getElementById('eCancel').classList.remove('hidden');
+  document.getElementById('entryOverlay').classList.remove('hidden');
   if(!document.getElementById('eDel')){
     const b = document.createElement('button'); b.id='eDel'; b.className='red'; b.textContent='Eintrag löschen'; b.onclick = ()=>deleteEntry();
     document.getElementById('eCancel').after(b);
   }
-  document.getElementById('eType').scrollIntoView({behavior:'smooth', block:'center'});
 }
 
 function deleteEntry(){
@@ -319,11 +326,20 @@ function deleteEntry(){
   car().fills.splice(editIndex,1); save(); cancelEdit(); render();
 }
 
+function openNewEntry(){
+  editIndex = null;
+  const d = document.getElementById('eDel'); if(d) d.remove();
+  document.getElementById('formTitle').textContent = 'Eintrag hinzufügen';
+  document.getElementById('eSave').textContent = 'Speichern';
+  clearForm(); typeChanged();
+  document.getElementById('entryOverlay').classList.remove('hidden');
+}
+
 function cancelEdit(){
+  document.getElementById('entryOverlay').classList.add('hidden');
   editIndex = null;
   document.getElementById('formTitle').textContent = 'Eintrag hinzufügen';
   document.getElementById('eSave').textContent = 'Speichern';
-  document.getElementById('eCancel').classList.add('hidden');
   const d = document.getElementById('eDel'); if(d) d.remove();
   clearForm(); typeChanged();
 }
