@@ -34,8 +34,11 @@ small{color:#666}
 .hint{font-size:13px;color:#666;margin:2px 0 8px}
 .right{text-align:right}
 .carbar{display:flex;gap:8px;align-items:center}
-.carbar select{flex:1;margin:0}
 .carbar .plus{flex:none}
+.platebar{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px}
+.platebar .plate{margin:0;font-size:20px}
+.btns{display:flex;gap:8px;margin-left:auto}
+.ttl{font-size:13px;font-weight:600;color:#666;text-transform:uppercase;letter-spacing:.04em;margin:0 0 6px}
 .plus.sec{background:#e5e5ea;color:#111}
 .plus svg{width:20px;height:20px;display:block;margin:auto;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .head{display:flex;justify-content:space-between;align-items:center}
@@ -52,13 +55,15 @@ small{color:#666}
 <header><h1>Tankbuch</h1></header>
 
 <div class="card">
-<img id="carPhoto" class="hidden" alt="">
-<div id="carPlate"></div>
-<div class="carbar">
 <select id="carSelect"></select>
+<img id="carPhoto" class="hidden" alt="" style="margin-top:8px">
+<div class="platebar">
+<div id="carPlate"></div>
+<div class="btns">
 <button class="plus" onclick="newCarForm()" aria-label="Neues Fahrzeug"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
 <button class="plus sec" onclick="editCarForm()" aria-label="Fahrzeug bearbeiten"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg></button>
 <button id="lockBtn" class="plus sec" onclick="toggleArchive()" aria-label="Fahrzeug abschließen oder wieder öffnen"></button>
+</div>
 </div>
 </div>
 
@@ -91,14 +96,14 @@ small{color:#666}
 
 <div id="main">
 <div class="card">
-<div id="kontoLabel"><small>Kilometerkonto</small></div>
+<h3 class="ttl">Kilometerkonto</h3>
 <div id="konto" class="big">–</div>
 <div id="kontoInfo"></div>
 <div id="warn"></div>
 </div>
 
 <div class="card">
-<h3>Verlauf</h3>
+<h3 class="ttl">Verlauf</h3>
 <svg id="chart" viewBox="0 0 340 220" xmlns="http://www.w3.org/2000/svg"></svg>
 <div class="legend">
 <span class="l-ist">Ist-Kilometer</span>
@@ -110,13 +115,13 @@ small{color:#666}
 </div>
 
 <div class="card">
-<small>Kosten pro Kilometer (alles zusammen)</small>
+<h3 class="ttl">Kosten pro Kilometer</h3>
 <div id="cpk" class="big">–</div>
 <div id="cpkInfo"></div>
 </div>
 
 <div class="card">
-<small>Verbrauch</small>
+<h3 class="ttl">Verbrauch</h3>
 <div id="verbrauch" class="big">–</div>
 <div id="verbrauchInfo"></div>
 </div>
@@ -142,14 +147,14 @@ small{color:#666}
 </div>
 
 <div class="card">
-<div class="head"><h3>Einträge</h3><button class="plus" onclick="openNewEntry()" aria-label="Eintrag hinzufügen"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></div>
+<div class="head"><h3 class="ttl" style="margin:0">Einträge</h3><button class="plus" onclick="openNewEntry()" aria-label="Eintrag hinzufügen"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></div>
 <div class="hint">Auf einen Eintrag tippen, um ihn zu ändern oder zu löschen.</div>
 <div id="list"></div>
 </div>
 </div>
 
 <div class="card">
-<h3>Datensicherung</h3>
+<h3 class="ttl">Datensicherung</h3>
 <button class="sec" onclick="exportData()">Daten exportieren (Datei)</button>
 <input id="importFile" type="file" accept=".json" onchange="importData(event)">
 </div>
