@@ -33,6 +33,10 @@ small{color:#666}
 .tag.tank{background:#d6e9ff}.tag.km{background:#dff3e0}.tag.sonst{background:#fdebc8}
 .hint{font-size:13px;color:#666;margin:2px 0 8px}
 .right{text-align:right}
+.carbar{display:flex;gap:8px;align-items:center}
+.carbar select{flex:1;margin:0}
+.carbar .plus{flex:none}
+.plus.sec{background:#e5e5ea;color:#111;font-size:20px}
 .head{display:flex;justify-content:space-between;align-items:center}
 .head h3{margin:0}
 .plus{width:40px;height:40px;border-radius:50%;border:none;background:#0a84ff;color:#fff;font-size:28px;line-height:1;padding:0;margin:0}
@@ -49,13 +53,16 @@ small{color:#666}
 <div class="card">
 <img id="carPhoto" class="hidden" alt="">
 <div id="carPlate"></div>
+<div class="carbar">
 <select id="carSelect"></select>
-<button class="sec" onclick="newCarForm()">+ Neues Fahrzeug</button>
-<button class="sec" onclick="editCarForm()">Fahrzeugdaten ändern</button>
-<button class="sec" onclick="toggleArchive()">Fahrzeug abschließen / wieder öffnen</button>
+<button class="plus" onclick="newCarForm()" aria-label="Neues Fahrzeug">+</button>
+<button class="plus sec" onclick="editCarForm()" aria-label="Fahrzeug bearbeiten">✎</button>
+<button id="lockBtn" class="plus sec" onclick="toggleArchive()" aria-label="Fahrzeug abschließen oder wieder öffnen">🔓</button>
+</div>
 </div>
 
-<div id="carForm" class="card hidden">
+<div id="carForm" class="overlay hidden" onclick="if(event.target===this) hideForm('carForm')">
+<div class="sheet">
 <h3 id="carFormTitle">Neues Leasingfahrzeug</h3>
 <small>Name</small>
 <input id="cName" placeholder="Name, z. B. Leasing Golf">
@@ -78,6 +85,7 @@ small{color:#666}
 <input id="cOther" type="text" inputmode="decimal" placeholder="z. B. 60">
 <button onclick="saveCar()">Speichern</button>
 <button class="sec" onclick="hideForm('carForm')">Abbrechen</button>
+</div>
 </div>
 
 <div id="main">
@@ -217,7 +225,6 @@ function newCarForm(){
   document.getElementById('carFormTitle').textContent = 'Neues Leasingfahrzeug';
   fillCarForm(null);
   showForm('carForm');
-  document.getElementById('carForm').scrollIntoView({behavior:'smooth'});
 }
 
 function editCarForm(){
@@ -226,7 +233,6 @@ function editCarForm(){
   document.getElementById('carFormTitle').textContent = 'Fahrzeugdaten ändern';
   fillCarForm(c);
   showForm('carForm');
-  document.getElementById('carForm').scrollIntoView({behavior:'smooth'});
 }
 
 function saveCar(){
@@ -457,6 +463,8 @@ function render(){
   });
   document.getElementById('main').classList.toggle('hidden', !car());
   const c = car();
+  const lb = document.getElementById('lockBtn');
+  if(lb) lb.textContent = (c && c.archived) ? '🔒' : '🔓';
   const ph = document.getElementById('carPhoto');
   if(c && c.photo){ ph.src = c.photo; ph.classList.remove('hidden'); } else { ph.classList.add('hidden'); ph.removeAttribute('src'); }
   document.getElementById('carPlate').innerHTML = (c && c.plate) ? '<span class="plate">'+c.plate.replace(/[<>&]/g,'')+'</span>' : '';
