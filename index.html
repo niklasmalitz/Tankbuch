@@ -32,12 +32,16 @@ small{color:#666}
 .tag.tank{background:#d6e9ff}.tag.km{background:#dff3e0}.tag.sonst{background:#fdebc8}
 .hint{font-size:13px;color:#666;margin:2px 0 8px}
 .right{text-align:right}
+#carPhoto{width:100%;max-height:200px;object-fit:cover;border-radius:12px;margin-bottom:8px}
+.plate{display:inline-block;border:2px solid #111;border-radius:6px;padding:2px 10px;font-weight:700;letter-spacing:1px;background:#fff;margin:4px 0}
 </style>
 </head>
 <body>
 <header><h1>Tankbuch</h1></header>
 
 <div class="card">
+<img id="carPhoto" class="hidden" alt="">
+<div id="carPlate"></div>
 <select id="carSelect"></select>
 <button class="sec" onclick="newCarForm()">+ Neues Fahrzeug</button>
 <button class="sec" onclick="editCarForm()">Fahrzeugdaten ändern</button>
@@ -48,6 +52,11 @@ small{color:#666}
 <h3 id="carFormTitle">Neues Leasingfahrzeug</h3>
 <small>Name</small>
 <input id="cName" placeholder="Name, z. B. Leasing Golf">
+<small>Kennzeichen</small>
+<input id="cPlate" placeholder="z. B. B-AB 1234" autocapitalize="characters">
+<small>Foto (optional)</small>
+<input id="cPhoto" type="file" accept="image/*" onchange="photoChosen(event)">
+<button id="cPhotoDel" class="sec hidden" onclick="removePhoto()">Foto entfernen</button>
 <small>Leasingbeginn</small>
 <input id="cStart" type="date">
 <small>Laufzeit in Monaten</small>
@@ -129,6 +138,7 @@ let db = JSON.parse(localStorage.getItem('tankbuch') || '{"cars":[],"current":nu
 let showArchived = false;
 let editIndex = null;
 let editingCarId = null;
+let pendingPhoto = null;   /* null = unverändert, '' = entfernen, sonst neues Foto (Data-URL) */
 
 /* Alte Daten auf das neue Format bringen */
 db.cars.forEach(c=>{
@@ -145,7 +155,36 @@ function days(a,b){ return (b-a)/86400000; }
 function typeName(t){ return t==='tank'?'Tanken':(t==='km'?'Kilometerstand':'Sonstiges'); }
 
 /* ---------- Fahrzeug anlegen / ändern ---------- */
+/* Foto verkleinern, damit der Speicher nicht voll läuft */
+function photoChosen(ev){
+  const file = ev.target.files[0]; if(!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      const max = 800;
+      const sc = Math.min(1, max / Math.max(img.width, img.height));
+      const cv = document.createElement('canvas');
+      cv.width = Math.round(img.width*sc); cv.height = Math.round(img.height*sc);
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+      pendingPhoto = cv.toDataURL('image/jpeg', 0.75);
+      document.getElementById('cPhotoDel').classList.remove('hidden');
+    };
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+}
+function removePhoto(){
+  pendingPhoto = '';
+  document.getElementById('cPhoto').value = '';
+  document.getElementById('cPhotoDel').classList.add('hidden');
+}
+
 function fillCarForm(c){
+  pendingPhoto = null;
+  document.getElementById('cPhoto').value = '';
+  document.getElementById('cPhotoDel').classList.toggle('hidden', !(c && c.photo));
+  document.getElementById('cPlate').value = c ? (c.plate || '') : '';
   document.getElementById('cName').value  = c ? c.name : '';
   document.getElementById('cStart').value = c ? c.start : '';
   document.getElementById('cMonths').value = c ? c.months : '';
@@ -175,6 +214,7 @@ function editCarForm(){
 function saveCar(){
   const vals = {
     name: document.getElementById('cName').value.trim() || 'Fahrzeug',
+    plate: document.getElementById('cPlate').value.trim().toUpperCase(),
     start: document.getElementById('cStart').value,
     months: +document.getElementById('cMonths').value,
     limit: +document.getElementById('cLimit').value,
@@ -185,11 +225,16 @@ function saveCar(){
   if(!vals.start || !vals.months || !vals.limit){ alert('Bitte Beginn, Laufzeit und Kilometerlimit angeben.'); return; }
   if(editingCarId===null){
     const c = Object.assign({ id: Date.now(), archived:false, fills:[] }, vals);
+    if(pendingPhoto) c.photo = pendingPhoto;
     db.cars.push(c); db.current = c.id;
   } else {
     const c = db.cars.find(x=>x.id===editingCarId);
     Object.assign(c, vals);
+    if(pendingPhoto === '') delete c.photo;
+    else if(pendingPhoto) c.photo = pendingPhoto;
   }
+  pendingPhoto = null;
+  try{ save(); }catch(err){ alert('Speicher voll: Das Foto ist zu groß. Bitte ein kleineres Foto wählen.'); const cc = editingCarId===null ? db.cars[db.cars.length-1] : db.cars.find(x=>x.id===editingCarId); if(cc) delete cc.photo; save(); }
   save(); editingCarId = null; hideForm('carForm'); render();
 }
 
@@ -371,7 +416,11 @@ function render(){
     const o = document.createElement('option'); o.value=c.id; o.textContent = c.name + (c.archived?' (abgeschlossen)':''); if(c.id===db.current) o.selected=true; sel.appendChild(o);
   });
   document.getElementById('main').classList.toggle('hidden', !car());
-  const c = car(); if(!c) return;
+  const c = car();
+  const ph = document.getElementById('carPhoto');
+  if(c && c.photo){ ph.src = c.photo; ph.classList.remove('hidden'); } else { ph.classList.add('hidden'); ph.removeAttribute('src'); }
+  document.getElementById('carPlate').innerHTML = (c && c.plate) ? '<span class="plate">'+c.plate.replace(/[<>&]/g,'')+'</span>' : '';
+  if(!c) return;
 
   const odos = c.fills.filter(f=>f.odo).map(f=>f.odo);
   const lastOdo = odos.length ? Math.max(...odos) : c.odo0;
