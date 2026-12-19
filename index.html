@@ -4,13 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Tankbuch">
-<title>Tankbuch</title>
+<meta name="apple-mobile-web-app-title" content="Fahrzeugkosten">
+<title>Fahrzeugkosten</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;font-family:-apple-system,Helvetica,Arial,sans-serif;background:#f2f2f7;color:#111;padding:env(safe-area-inset-top) 0 40px}
 header{background:#0a84ff;color:#fff;padding:16px}
 header h1{margin:0;font-size:20px}
+header .ver{font-size:11px;font-weight:400;opacity:.8;margin-left:8px}
 select,input,button{font-size:17px;padding:12px;border-radius:10px;border:1px solid #ccc;width:100%;margin:6px 0;background:#fff}
 button{background:#0a84ff;color:#fff;border:none;font-weight:600}
 button.sec{background:#e5e5ea;color:#111}
@@ -57,7 +58,7 @@ small{color:#666}
 </style>
 </head>
 <body>
-<header><h1>Tankbuch</h1></header>
+<header><h1>Fahrzeugkosten <span class="ver">Version 1.0</span></h1></header>
 
 <div class="card">
 <select id="carSelect"></select>
