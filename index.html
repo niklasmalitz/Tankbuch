@@ -405,21 +405,11 @@ function render(){
   document.getElementById('cpk').textContent = driven>0 ? fmt(total/driven,2) + ' € / km' : '–';
   document.getElementById('cpkInfo').innerHTML = '<small>Gesamt: ' + fmt(total,2) + ' €<br>Sprit ' + fmt(fuelCost,2) + ' €, Sonstiges ' + fmt(otherCost,2) + ' €, Fixkosten ' + fmt(fixed,2) + ' €<br>Nur Sprit: ' + (driven>0 ? fmt(fuelCost/driven,2) : '–') + ' € / km</small>';
 
-  /* Verbrauch gesamt (ohne die erste Tankung ohne Vorgänger ist hier nicht nötig, da odo0 der Start ist) */
-  const cons = consumptionMap(c);
-  let sumL = 0, sumKm = 0, lastCons = null, lastIdx = -1;
-  let prevOdo = c.odo0;
-  c.fills.forEach((f,i)=>{
-    if(f.odo){
-      if(f.type==='tank' && f.liter>0 && cons[i]!=null){ sumL += f.liter; sumKm += (f.odo - prevOdo); lastCons = cons[i]; lastIdx = i; }
-      prevOdo = f.odo;
-    }
-  });
+  /* Durchschnittsverbrauch = alle getankten Liter / alle gefahrenen Kilometer * 100 */
   const totalLiters = c.fills.filter(f=>f.type==='tank').reduce((s,f)=>s+f.liter,0);
   const avgPrice = totalLiters>0 ? fuelCost/totalLiters : null;
-  document.getElementById('verbrauch').textContent = sumKm>0 ? fmt(sumL/sumKm*100,2) + ' l / 100 km' : '–';
+  document.getElementById('verbrauch').textContent = (driven>0 && totalLiters>0) ? fmt(totalLiters/driven*100,2) + ' l / 100 km' : '–';
   document.getElementById('verbrauchInfo').innerHTML = '<small>' +
-    (lastCons!=null ? 'Letzte Tankung: ' + fmt(lastCons,2) + ' l / 100 km<br>' : '') +
     'Getankt gesamt: ' + fmt(totalLiters,2) + ' l' +
     (avgPrice!=null ? '<br>Durchschnittspreis: ' + fmt(avgPrice,3) + ' € / l' : '') + '</small>';
 
@@ -430,7 +420,6 @@ function render(){
     if(f.type==='tank'){
       detail = fmt(f.odo)+' km, '+fmt(f.liter,2)+' l';
       if(f.liter>0 && f.cost>0) detail += ', '+fmt(f.cost/f.liter,3)+' €/l';
-      if(cons[i]!=null) detail += '<br>'+fmt(cons[i],2)+' l/100 km';
     }
     else if(f.type==='km') detail = fmt(f.odo)+' km';
     else detail = (f.text||'Sonstiges') + (f.odo ? ', '+fmt(f.odo)+' km' : '');
