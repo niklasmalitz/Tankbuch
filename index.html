@@ -61,15 +61,15 @@ small{color:#666}
 <small>Leasingbeginn</small>
 <input id="cStart" type="date">
 <small>Laufzeit in Monaten</small>
-<input id="cMonths" type="number" placeholder="z. B. 6">
+<input id="cMonths" type="text" inputmode="numeric" placeholder="z. B. 6">
 <small>Erlaubte Gesamtkilometer</small>
-<input id="cLimit" type="number" placeholder="z. B. 5000">
+<input id="cLimit" type="text" inputmode="numeric" placeholder="z. B. 5000">
 <small>Tachostand bei Übernahme (km)</small>
-<input id="cOdo" type="number" placeholder="z. B. 120">
+<input id="cOdo" type="text" inputmode="numeric" placeholder="z. B. 120">
 <small>Leasingrate pro Monat in € (optional)</small>
-<input id="cRate" type="number" step="0.01" placeholder="z. B. 399">
+<input id="cRate" type="text" inputmode="decimal" placeholder="z. B. 399">
 <small>Sonstige Kosten pro Monat in €, z. B. Versicherung (optional)</small>
-<input id="cOther" type="number" step="0.01" placeholder="z. B. 60">
+<input id="cOther" type="text" inputmode="decimal" placeholder="z. B. 60">
 <button onclick="saveCar()">Speichern</button>
 <button class="sec" onclick="hideForm('carForm')">Abbrechen</button>
 </div>
@@ -114,10 +114,10 @@ small{color:#666}
 <option value="sonst">Sonstige Kosten (z. B. Waschen)</option>
 </select>
 <input id="eDate" type="date">
-<input id="eOdo" type="number" placeholder="Aktueller Tachostand (km)">
-<input id="eLiter" type="number" step="0.01" placeholder="Liter (2 Nachkommastellen, z. B. 42,37)">
+<input id="eOdo" type="text" inputmode="numeric" placeholder="Aktueller Tachostand (km)">
+<input id="eLiter" type="text" inputmode="decimal" placeholder="Liter (2 Nachkommastellen, z. B. 42,37)">
 <input id="eText" placeholder="Bezeichnung, z. B. Autowäsche">
-<input id="eCost" type="number" step="0.01" placeholder="Kosten in €">
+<input id="eCost" type="text" inputmode="decimal" placeholder="Kosten in €">
 <button id="eSave" onclick="saveEntry()">Speichern</button>
 <button id="eCancel" class="sec hidden" onclick="cancelEdit()">Bearbeitung abbrechen</button>
 </div>
@@ -149,6 +149,8 @@ db.cars.forEach(c=>{
 });
 
 function save(){ localStorage.setItem('tankbuch', JSON.stringify(db)); }
+/* Zahl aus Textfeld lesen, Komma oder Punkt als Dezimaltrenner */
+function num(id){ const v = document.getElementById(id).value.trim().replace(',', '.'); const n = parseFloat(v); return isNaN(n) ? 0 : n; }
 function showForm(id){ document.getElementById(id).classList.remove('hidden'); }
 function hideForm(id){ document.getElementById(id).classList.add('hidden'); }
 function car(){ return db.cars.find(c => c.id === db.current); }
@@ -189,11 +191,12 @@ function fillCarForm(c){
   document.getElementById('cPlate').value = c ? (c.plate || '') : '';
   document.getElementById('cName').value  = c ? c.name : '';
   document.getElementById('cStart').value = c ? c.start : '';
-  document.getElementById('cMonths').value = c ? c.months : '';
-  document.getElementById('cLimit').value = c ? c.limit : '';
-  document.getElementById('cOdo').value   = c ? c.odo0 : '';
-  document.getElementById('cRate').value  = c ? (c.rate || '') : '';
-  document.getElementById('cOther').value = c ? (c.other || '') : '';
+  const dc = v => String(v).replace('.', ',');
+  document.getElementById('cMonths').value = c ? dc(c.months) : '';
+  document.getElementById('cLimit').value = c ? dc(c.limit) : '';
+  document.getElementById('cOdo').value   = c ? dc(c.odo0) : '';
+  document.getElementById('cRate').value  = c ? (c.rate ? dc(c.rate) : '') : '';
+  document.getElementById('cOther').value = c ? (c.other ? dc(c.other) : '') : '';
 }
 
 function newCarForm(){
@@ -218,11 +221,11 @@ function saveCar(){
     name: document.getElementById('cName').value.trim() || 'Fahrzeug',
     plate: document.getElementById('cPlate').value.trim().toUpperCase(),
     start: document.getElementById('cStart').value,
-    months: +document.getElementById('cMonths').value,
-    limit: +document.getElementById('cLimit').value,
-    odo0: +document.getElementById('cOdo').value || 0,
-    rate: +document.getElementById('cRate').value || 0,
-    other: +document.getElementById('cOther').value || 0
+    months: num('cMonths'),
+    limit: num('cLimit'),
+    odo0: num('cOdo'),
+    rate: num('cRate'),
+    other: num('cOther')
   };
   if(!vals.start || !vals.months || !vals.limit){ alert('Bitte Beginn, Laufzeit und Kilometerlimit angeben.'); return; }
   if(editingCarId===null){
@@ -267,10 +270,10 @@ function saveEntry(){
   const e = {
     type: t,
     date: document.getElementById('eDate').value || new Date().toISOString().slice(0,10),
-    odo: +document.getElementById('eOdo').value || 0,
-    liter: t==='tank' ? (+document.getElementById('eLiter').value || 0) : 0,
+    odo: num('eOdo'),
+    liter: t==='tank' ? num('eLiter') : 0,
     text: t==='sonst' ? document.getElementById('eText').value : '',
-    cost: t==='km' ? 0 : (+document.getElementById('eCost').value || 0)
+    cost: t==='km' ? 0 : num('eCost')
   };
   if(t!=='sonst' && !e.odo){ alert('Bitte den Tachostand eintragen.'); return; }
   if(t==='sonst' && !e.cost){ alert('Bitte die Kosten eintragen.'); return; }
@@ -288,10 +291,10 @@ function editEntry(i){
   document.getElementById('eType').value = e.type;
   typeChanged();
   document.getElementById('eDate').value = e.date;
-  document.getElementById('eOdo').value = e.odo || '';
-  document.getElementById('eLiter').value = e.liter || '';
+  document.getElementById('eOdo').value = e.odo ? String(e.odo).replace('.', ',') : '';
+  document.getElementById('eLiter').value = e.liter ? String(e.liter).replace('.', ',') : '';
   document.getElementById('eText').value = e.text || '';
-  document.getElementById('eCost').value = e.cost || '';
+  document.getElementById('eCost').value = e.cost ? String(e.cost).replace('.', ',') : '';
   document.getElementById('formTitle').textContent = 'Eintrag ändern';
   document.getElementById('eSave').textContent = 'Änderung speichern';
   document.getElementById('eCancel').classList.remove('hidden');
