@@ -58,7 +58,7 @@ small{color:#666}
 </style>
 </head>
 <body>
-<header><h1>Fahrzeugkosten <span class="ver">Version 1.1</span></h1></header>
+<header><h1>Fahrzeugkosten <span class="ver">Version 1.2</span></h1></header>
 
 <div class="card">
 <select id="carSelect"></select>
@@ -85,10 +85,12 @@ small{color:#666}
 <button id="cPhotoDel" class="sec hidden" onclick="removePhoto()">Foto entfernen</button>
 <small>Leasingbeginn</small>
 <input id="cStart" type="date">
-<small>Laufzeit in Monaten</small>
+<small>Vertragslaufzeit in Monaten</small>
 <input id="cMonths" type="text" inputmode="numeric" placeholder="z. B. 6">
-<small>Erlaubte Gesamtkilometer</small>
+<small>Erlaubte Gesamtkilometer in der Vertragslaufzeit</small>
 <input id="cLimit" type="text" inputmode="numeric" placeholder="z. B. 5000">
+<small>Abgabedatum (optional, falls später als Vertragsende)</small>
+<input id="cEnd" type="date">
 <small>Tachostand bei Übernahme (km)</small>
 <input id="cOdo" type="text" inputmode="numeric" placeholder="z. B. 120">
 <small>Leasingrate pro Monat in € (optional)</small>
@@ -201,6 +203,18 @@ function num(id){ const v = document.getElementById(id).value.trim().replace(','
 function showForm(id){ document.getElementById(id).classList.remove('hidden'); }
 function hideForm(id){ document.getElementById(id).classList.add('hidden'); }
 function car(){ return db.cars.find(c => c.id === db.current); }
+/* Laufzeit in Tagen: Vertrag und tatsächliche Dauer (bis Abgabedatum, falls später) */
+function contractDays(c){ return c.months * 30.4375; }
+function totalDaysOf(c){
+  const cd = contractDays(c);
+  if(c.end){
+    const ed = (new Date(c.end).getTime() - new Date(c.start).getTime())/86400000;
+    if(ed > 0) return Math.max(cd, ed);
+  }
+  return cd;
+}
+/* Kilometer-Soll: gleicher Tagesschnitt wie im Vertrag, auch in der Verlängerung */
+function sollKm(c, daysElapsed){ return c.limit * (daysElapsed / contractDays(c)); }
 function fmt(n,d=0){ return Number(n).toLocaleString('de-DE',{minimumFractionDigits:d,maximumFractionDigits:d}); }
 function days(a,b){ return (b-a)/86400000; }
 function typeName(t){ return t==='tank'?'Tanken':(t==='km'?'Kilometerstand':'Sonstiges'); }
@@ -238,6 +252,7 @@ function fillCarForm(c){
   document.getElementById('cPlate').value = c ? (c.plate || '') : '';
   document.getElementById('cName').value  = c ? c.name : '';
   document.getElementById('cStart').value = c ? c.start : '';
+  document.getElementById('cEnd').value = c ? (c.end || '') : '';
   const dc = v => String(v).replace('.', ',');
   document.getElementById('cMonths').value = c ? dc(c.months) : '';
   document.getElementById('cLimit').value = c ? dc(c.limit) : '';
@@ -266,6 +281,7 @@ function saveCar(){
     name: document.getElementById('cName').value.trim() || 'Fahrzeug',
     plate: document.getElementById('cPlate').value.trim().toUpperCase(),
     start: document.getElementById('cStart').value,
+    end: document.getElementById('cEnd').value || '',
     months: num('cMonths'),
     limit: num('cLimit'),
     odo0: num('cOdo'),
@@ -388,9 +404,11 @@ function drawChart(c){
   const W=340, H=220, L=48, R=12, T=12, B=30;
   const pw=W-L-R, ph=H-T-B;
   const t0 = new Date(c.start).getTime();
-  const totalDays = c.months * 30.4375;
+  const totalDays = totalDaysOf(c);
   const t1 = t0 + totalDays*86400000;
-  const sollAt = t => c.limit * Math.max(0,Math.min(1,(t-t0)/(t1-t0)));
+  const tC = t0 + contractDays(c)*86400000;
+  const limitEnd = sollKm(c, totalDays);
+  const sollAt = t => sollKm(c, Math.max(0, Math.min(totalDays, (t-t0)/86400000)));
 
   const pts = [{t:t0, v:0}];
   c.fills.forEach(f=>{ if(f.odo) pts.push({t:new Date(f.date).getTime(), v:f.odo-c.odo0}); });
@@ -407,7 +425,7 @@ function drawChart(c){
   const progEnd = lastV + rate * Math.max(0, (t1 - tEnd)/86400000);
   const showProg = tEnd < t1 && lastV > 0;
 
-  const maxV = Math.max(c.limit, progEnd, ...pts.map(p=>p.v)) * 1.05;
+  const maxV = Math.max(limitEnd, progEnd, ...pts.map(p=>p.v)) * 1.05;
   const X = t => L + (t-t0)/(t1-t0)*pw;
   const Y = v => T + ph - (v/maxV)*ph;
 
@@ -453,7 +471,12 @@ function drawChart(c){
     s += '<path d="'+path+'" fill="'+col+'"/>';
   });
 
-  s += '<line x1="'+X(t0)+'" y1="'+Y(0)+'" x2="'+X(t1)+'" y2="'+Y(c.limit)+'" stroke="#555" stroke-width="1.5" stroke-dasharray="5 4"/>';
+  s += '<line x1="'+X(t0)+'" y1="'+Y(0)+'" x2="'+X(Math.min(tC,t1))+'" y2="'+Y(c.limit)+'" stroke="#555" stroke-width="1.5" stroke-dasharray="5 4"/>';
+  if(t1 > tC){
+    s += '<line x1="'+X(tC)+'" y1="'+Y(c.limit)+'" x2="'+X(t1)+'" y2="'+Y(limitEnd)+'" stroke="#555" stroke-width="1.5" stroke-dasharray="2 3"/>';
+    s += '<line x1="'+X(tC)+'" x2="'+X(tC)+'" y1="'+T+'" y2="'+(T+ph)+'" stroke="#bbb" stroke-dasharray="2 3"/>';
+    s += '<text x="'+X(tC)+'" y="'+(T+ph+22)+'" font-size="9" text-anchor="middle" fill="#888">Vertragsende</text>';
+  }
 
   if(showProg){
     s += '<line x1="'+X(tEnd)+'" y1="'+Y(lastV)+'" x2="'+X(t1)+'" y2="'+Y(progEnd)+'" stroke="#0a84ff" stroke-width="2" stroke-dasharray="5 4"/>';
@@ -491,7 +514,7 @@ function consumptionMap(c){
 function drawCostChart(c, elapsed){
   const svg = document.getElementById('costChart');
   const monthly = c.rate + c.other;
-  const nMonths = Math.max(1, Math.ceil(c.months));
+  const nMonths = Math.max(1, Math.ceil(totalDaysOf(c)/30.4375));
   const t0 = new Date(c.start).getTime();
   const MS = 30.4375*86400000;
   const buckets = [];
@@ -553,7 +576,8 @@ function drawCostChart(c, elapsed){
 function render(){
   const sel = document.getElementById('carSelect');
   sel.innerHTML = '';
-  db.cars.filter(c => showArchived || !c.archived || c.id===db.current).forEach(c=>{
+  const sortedCars = db.cars.slice().sort((a,b)=> (a.archived?1:0)-(b.archived?1:0));
+  sortedCars.forEach(c=>{
     const o = document.createElement('option'); o.value=c.id; o.textContent = c.name + (c.archived?' (abgeschlossen)':''); if(c.id===db.current) o.selected=true; sel.appendChild(o);
   });
   document.getElementById('main').classList.toggle('hidden', !car());
@@ -572,23 +596,24 @@ function render(){
   const lastOdo = odos.length ? Math.max(...odos) : c.odo0;
   const driven = lastOdo - c.odo0;
   const startD = new Date(c.start);
-  const totalDays = c.months * 30.4375;
+  const totalDays = totalDaysOf(c);
   const endRef = (c.archived && c.closedAt) ? new Date(c.closedAt) : new Date();
   const elapsed = Math.max(0, Math.min(days(startD, endRef), totalDays));
-  const allowedToDate = c.limit * (elapsed / totalDays);
+  const allowedToDate = sollKm(c, elapsed);
+  const limitTotal = sollKm(c, totalDays);
   const diff = allowedToDate - driven;
 
   const k = document.getElementById('konto');
   if(diff >= 0){ k.className='big gut'; k.textContent = fmt(diff) + ' km Guthaben'; }
   else { k.className='big schuld'; k.textContent = fmt(-diff) + ' km Schuld'; }
   document.getElementById('kontoInfo').innerHTML =
-    '<small>Gefahren: ' + fmt(driven) + ' km von ' + fmt(c.limit) + ' km<br>Noch frei bis Vertragsende: ' + fmt(Math.max(0,c.limit-driven)) + ' km</small>';
+    '<small>Gefahren: ' + fmt(driven) + ' km von ' + fmt(limitTotal) + ' km<br>Noch frei bis Vertragsende: ' + fmt(Math.max(0,limitTotal-driven)) + ' km</small>';
 
   const remDays = Math.max(1, totalDays - elapsed);
   const perDay = driven / Math.max(1, elapsed);
   const forecast = driven + perDay * remDays;
   const w = document.getElementById('warn');
-  if(forecast > c.limit){ w.innerHTML = '<p class="schuld"><b>Achtung:</b> Bei diesem Tempo landest du am Ende bei etwa ' + fmt(forecast) + ' km, das sind ' + fmt(forecast-c.limit) + ' km über dem Limit.</p>'; }
+  if(forecast > limitTotal){ w.innerHTML = '<p class="schuld"><b>Achtung:</b> Bei diesem Tempo landest du am Ende bei etwa ' + fmt(forecast) + ' km, das sind ' + fmt(forecast-limitTotal) + ' km über dem Limit.</p>'; }
   else { w.innerHTML = '<p class="gut">Prognose bis Vertragsende: ca. ' + fmt(forecast) + ' km. Das passt.</p>'; }
 
   drawChart(c);
