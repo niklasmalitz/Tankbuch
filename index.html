@@ -30,6 +30,7 @@ small{color:#666}
 .l-prog::before{background:repeating-linear-gradient(90deg,#0a84ff 0 4px,transparent 4px 7px);height:2px!important}
 .l-gut::before{background:rgba(26,158,58,.35)}
 .l-schuld::before{background:rgba(224,39,27,.35)}
+.l-per::before{background:rgba(255,159,10,.3)}
 .tag{display:inline-block;font-size:12px;border-radius:6px;padding:2px 7px;margin-right:6px;background:#e5e5ea;color:#333}
 .tag.tank{background:#d6e9ff}.tag.km{background:#dff3e0}.tag.sonst{background:#fdebc8}
 .hint{font-size:13px;color:#666;margin:2px 0 8px}
@@ -58,7 +59,7 @@ small{color:#666}
 </style>
 </head>
 <body>
-<header><h1>Fahrzeugkosten <span class="ver">Version 1.2</span></h1></header>
+<header><h1>Fahrzeugkosten <span class="ver">Version 1.3</span></h1></header>
 
 <div class="card">
 <select id="carSelect"></select>
@@ -68,6 +69,7 @@ small{color:#666}
 <div class="btns">
 <button class="plus" onclick="newCarForm()" aria-label="Neues Fahrzeug"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
 <button class="plus sec" onclick="editCarForm()" aria-label="Fahrzeug bearbeiten"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg></button>
+<button class="plus sec" onclick="openPeriods()" aria-label="Geplante Zeiträume"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg></button>
 <button id="lockBtn" class="plus sec" onclick="toggleArchive()" aria-label="Fahrzeug abschließen oder wieder öffnen"></button>
 </div>
 </div>
@@ -102,6 +104,22 @@ small{color:#666}
 </div>
 </div>
 
+<div id="periodForm" class="overlay hidden" onclick="if(event.target===this) hideForm('periodForm')">
+<div class="sheet">
+<h3>Geplante Zeiträume</h3>
+<div class="hint">Im Zeitraum gilt der angegebene Kilometerwert, gleichmäßig auf alle Tage verteilt. Beginn und Ende zählen mit. Außerhalb gilt dein normales Tempo.</div>
+<div id="perList"></div>
+<small>Von</small>
+<input id="pFrom" type="date">
+<small>Bis</small>
+<input id="pTo" type="date">
+<small>Kilometer im Zeitraum</small>
+<input id="pKm" type="text" inputmode="numeric" placeholder="z. B. 2000">
+<button id="pSave" onclick="savePeriod()">Zeitraum hinzufügen</button>
+<button class="sec" onclick="hideForm('periodForm')">Schließen</button>
+</div>
+</div>
+
 <div id="main">
 <div class="card">
 <h3 class="ttl">Kilometerkonto</h3>
@@ -117,6 +135,7 @@ small{color:#666}
 <span class="l-ist">Ist-Kilometer</span>
 <span class="l-soll">Soll laut Limit</span>
 <span class="l-prog">Prognose</span>
+<span class="l-per">Geplanter Zeitraum</span>
 <span class="l-gut">Guthaben</span>
 <span class="l-schuld">Schuld</span>
 </div>
