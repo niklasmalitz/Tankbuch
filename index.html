@@ -234,6 +234,19 @@ function totalDaysOf(c){
 }
 /* Kilometer-Soll: gleicher Tagesschnitt wie im Vertrag, auch in der Verlängerung */
 function sollKm(c, daysElapsed){ return c.limit * (daysElapsed / contractDays(c)); }
+/* Geplante Zeiträume mit festem Kilometerverbrauch (Von- und Bis-Tag zählen mit) */
+function periodList(c){ return (c.periods||[]).map(p=>{ const a = new Date(p.from).getTime(), b = new Date(p.to).getTime() + 86400000; const d = Math.max(1, (b-a)/86400000); return {a:a, b:b, km:p.km, rate:p.km/d}; }).filter(p=>p.b>p.a); }
+function periodOverlap(c, ta, tb){ let km = 0, d = 0; periodList(c).forEach(p=>{ const a = Math.max(ta,p.a), b = Math.min(tb,p.b); if(b>a){ const dd = (b-a)/86400000; d += dd; km += p.rate*dd; } }); return {km:km, d:d}; }
+/* Kilometer von ta bis tb: in Zeiträumen deren Tagessatz, sonst das Grundtempo */
+function projectKm(c, ta, tb, base){ if(tb<=ta) return 0; const o = periodOverlap(c, ta, tb); return o.km + base*((tb-ta)/86400000 - o.d); }
+/* Grundtempo (km pro Tag) ohne die Tage und Kilometer der Zeiträume */
+function baseRate(c, tLast, vLast){ const t0 = new Date(c.start).getTime(); const days0 = (tLast-t0)/86400000; const o = periodOverlap(c, t0, tLast); const dd = Math.max(1, days0 - o.d); return Math.max(0, vLast - o.km)/dd; }
+function progPolyline(c, X, Y, tEnd, t1, lastV, rate){
+  const bp = new Set([tEnd, t1]);
+  periodList(c).forEach(p=>{ if(p.a>tEnd && p.a<t1) bp.add(p.a); if(p.b>tEnd && p.b<t1) bp.add(p.b); });
+  const pp = Array.from(bp).sort((a,b)=>a-b).map(t=>X(t)+','+Y(lastV + projectKm(c, tEnd, t, rate)));
+  return '<polyline points="'+pp.join(' ')+'" fill="none" stroke="#0a84ff" stroke-width="2" stroke-dasharray="5 4"/>';
+}
 function fmt(n,d=0){ return Number(n).toLocaleString('de-DE',{minimumFractionDigits:d,maximumFractionDigits:d}); }
 function days(a,b){ return (b-a)/86400000; }
 function typeName(t){ return t==='tank'?'Tanken':(t==='km'?'Kilometerstand':'Sonstiges'); }
@@ -417,6 +430,62 @@ function cancelEdit(){
   clearForm(); typeChanged();
 }
 
+/* ---------- Geplante Zeiträume ---------- */
+let editingPeriodId = null;
+function clearPeriodForm(){
+  ['pFrom','pTo','pKm'].forEach(i=>document.getElementById(i).value='');
+  editingPeriodId = null;
+  document.getElementById('pSave').textContent = 'Zeitraum hinzufügen';
+}
+function openPeriods(){
+  const c = car(); if(!c){ alert('Erst ein Fahrzeug anlegen.'); return; }
+  if(c.archived){ alert('Dieses Fahrzeug ist abgeschlossen. Bitte zuerst mit dem Schloss wieder öffnen.'); return; }
+  clearPeriodForm(); renderPeriods(); showForm('periodForm');
+}
+function renderPeriods(){
+  const c = car(); const box = document.getElementById('perList'); box.innerHTML = '';
+  const ps = (c.periods||[]).slice().sort((a,b)=> a.from<b.from ? -1 : a.from>b.from ? 1 : 0);
+  if(!ps.length){ box.innerHTML = '<div class="hint">Noch keine Zeiträume angelegt.</div>'; return; }
+  ps.forEach(p=>{
+    const d = Math.round((new Date(p.to).getTime() - new Date(p.from).getTime())/86400000) + 1;
+    const r = document.createElement('div'); r.className = 'row';
+    const sp = document.createElement('span');
+    sp.innerHTML = wday(p.from)+', '+fmtDate(p.from)+' bis '+wday(p.to)+', '+fmtDate(p.to)+'<br><small>'+fmt(p.km)+' km in '+d+' Tagen, '+fmt(p.km/d,1)+' km pro Tag</small>';
+    sp.onclick = ()=>editPeriod(p.id);
+    const b = document.createElement('button'); b.className = 'red'; b.textContent = 'Löschen';
+    b.style.cssText = 'width:auto;margin:0;padding:6px 10px;font-size:14px';
+    b.onclick = ev=>{ ev.stopPropagation(); deletePeriod(p.id); };
+    r.appendChild(sp); r.appendChild(b); box.appendChild(r);
+  });
+}
+function editPeriod(id){
+  const c = car(); const p = (c.periods||[]).find(x=>x.id===id); if(!p) return;
+  editingPeriodId = id;
+  document.getElementById('pFrom').value = p.from;
+  document.getElementById('pTo').value = p.to;
+  document.getElementById('pKm').value = String(p.km).replace('.', ',');
+  document.getElementById('pSave').textContent = 'Änderung speichern';
+}
+function savePeriod(){
+  const c = car(); if(!c) return;
+  const from = document.getElementById('pFrom').value, to = document.getElementById('pTo').value, km = num('pKm');
+  if(!from || !to || !(km>0)){ alert('Bitte Von, Bis und Kilometer angeben.'); return; }
+  if(to < from){ alert('Das Ende liegt vor dem Beginn.'); return; }
+  c.periods = c.periods || [];
+  const clash = c.periods.find(x=> x.id!==editingPeriodId && !(to < x.from || from > x.to));
+  if(clash){ alert('Dieser Zeitraum überschneidet sich mit einem anderen.'); return; }
+  if(editingPeriodId===null){ c.periods.push({ id: Date.now(), from:from, to:to, km:km }); }
+  else { const p = c.periods.find(x=>x.id===editingPeriodId); if(p){ p.from = from; p.to = to; p.km = km; } }
+  save(); clearPeriodForm(); renderPeriods(); render();
+}
+function deletePeriod(id){
+  const c = car(); if(!c) return;
+  if(!confirm('Zeitraum wirklich löschen?')) return;
+  c.periods = (c.periods||[]).filter(x=>x.id!==id);
+  if(editingPeriodId===id) clearPeriodForm();
+  save(); renderPeriods(); render();
+}
+
 /* ---------- Diagramm ---------- */
 function drawChart(c){
   const svg = document.getElementById('chart');
@@ -434,15 +503,15 @@ function drawChart(c){
   pts.sort((a,b)=>a.t-b.t);
   const now = Date.now();
   const last = pts[pts.length-1];
-  const tEnd = Math.min(Math.max(now,last.t), t1);
+  const tEnd = Math.min(last.t, t1);
   if(tEnd > last.t) pts.push({t:tEnd, v:last.v});
 
   /* Prognose: bisheriges Tempo (km pro Tag) bis Vertragsende fortschreiben */
   const lastV = pts[pts.length-1].v;
   const elapsedDays = Math.max(1, (tEnd - t0)/86400000);
-  const rate = lastV / elapsedDays;
-  const progEnd = lastV + rate * Math.max(0, (t1 - tEnd)/86400000);
-  const showProg = tEnd < t1 && lastV > 0;
+  const rate = baseRate(c, tEnd, lastV);
+  const progEnd = lastV + projectKm(c, tEnd, t1, rate);
+  const showProg = tEnd < t1 && (lastV > 0 || (c.periods||[]).length > 0);
 
   const maxV = Math.max(limitEnd, progEnd, ...pts.map(p=>p.v)) * 1.05;
   const X = t => L + (t-t0)/(t1-t0)*pw;
@@ -455,6 +524,7 @@ function drawChart(c){
     s += '<text x="'+(L-6)+'" y="'+(y+4)+'" font-size="10" text-anchor="end" fill="#666">'+fmt(v)+'</text>';
   }
   const d0 = new Date(t0), d1 = new Date(t1);
+  periodList(c).forEach(p=>{ const a = Math.max(p.a,t0), b = Math.min(p.b,t1); if(b>a) s += '<rect x="'+X(a)+'" y="'+T+'" width="'+(X(b)-X(a))+'" height="'+ph+'" fill="rgba(255,159,10,.14)"/>'; });
   s += '<text x="'+L+'" y="'+(H-10)+'" font-size="10" fill="#666">'+d0.toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'})+'</text>';
   s += '<text x="'+(W-R)+'" y="'+(H-10)+'" font-size="10" text-anchor="end" fill="#666">'+d1.toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'})+'</text>';
 
@@ -498,7 +568,7 @@ function drawChart(c){
   }
 
   if(showProg){
-    s += '<line x1="'+X(tEnd)+'" y1="'+Y(lastV)+'" x2="'+X(t1)+'" y2="'+Y(progEnd)+'" stroke="#0a84ff" stroke-width="2" stroke-dasharray="5 4"/>';
+    s += progPolyline(c, X, Y, tEnd, t1, lastV, rate);
     s += '<text x="'+(X(t1)-4)+'" y="'+(Y(progEnd)-6)+'" font-size="10" text-anchor="end" fill="#0a84ff">'+fmt(progEnd)+' km</text>';
   }
   const poly = pts.map(p=>X(p.t)+','+Y(p.v)).join(' ');
@@ -630,7 +700,21 @@ function render(){
 
   const remDays = Math.max(1, totalDays - elapsed);
   const perDay = driven / Math.max(1, elapsed);
-  const forecast = driven + perDay * remDays;
+  const tNow = startD.getTime() + elapsed*86400000;
+  const tEndC = startD.getTime() + totalDays*86400000;
+  const lastEntry = c.fills.filter(f=>f.odo).slice(-1)[0];
+  const tLast = lastEntry ? Math.min(new Date(lastEntry.date).getTime(), tEndC) : startD.getTime();
+  const forecast = driven + projectKm(c, tLast, tEndC, baseRate(c, tLast, driven));
+  /* Kilometer pro Tag: bisher und noch erlaubt (feste Zeiträume ab heute herausgerechnet) */
+  const fut = periodOverlap(c, tNow, tEndC);
+  const freeDays = (tEndC - tNow)/86400000 - fut.d;
+  const freeKm = limitTotal - driven - fut.km;
+  let perDayTxt = '<br><small>Bisher: ' + fmt(perDay,1) + ' km pro Tag';
+  if(!c.archived){
+    if(freeDays >= 1) perDayTxt += '<br>Noch erlaubt: ' + fmt(Math.max(0,freeKm)/freeDays,1) + ' km pro Tag' + (fut.d>0 ? ' (ohne ' + fmt(fut.km) + ' km in geplanten Zeiträumen)' : '');
+    else perDayTxt += '<br>Noch erlaubt: –';
+  }
+  document.getElementById('kontoInfo').innerHTML += perDayTxt + '</small>';
   const w = document.getElementById('warn');
   if(forecast > limitTotal){ w.innerHTML = '<p class="schuld"><b>Achtung:</b> Bei diesem Tempo landest du am Ende bei etwa ' + fmt(forecast) + ' km, das sind ' + fmt(forecast-limitTotal) + ' km über dem Limit.</p>'; }
   else { w.innerHTML = '<p class="gut">Prognose bis Vertragsende: ca. ' + fmt(forecast) + ' km. Das passt.</p>'; }
