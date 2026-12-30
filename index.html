@@ -53,6 +53,15 @@ small{color:#666}
 .kpi .v{font-size:20px;font-weight:700;margin-top:2px}
 .kpi .s{font-size:12px;color:#666;margin-top:2px}
 #warn{display:none}
+.fi{width:14px;height:14px;vertical-align:-2px;stroke:#0a84ff;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.fi.part{stroke:#8e8e93}
+details{border-bottom:1px solid #eee}
+details>summary{display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:16px;padding:12px 0;cursor:pointer;list-style:none}
+details>summary::-webkit-details-marker{display:none}
+details>summary::before{content:'▸';margin-right:8px;color:#666}
+details[open]>summary::before{content:'▾'}
+details>summary span:first-child{flex:1}
+details .row:last-child{border-bottom:none}
 .chk{display:flex;align-items:center;gap:10px;margin:8px 0;font-size:17px}
 .chk input{width:22px;height:22px;margin:0}
 .chk.hidden{display:none}
@@ -76,7 +85,7 @@ small{color:#666}
 </style>
 </head>
 <body>
-<header><h1>Fahrzeugkosten <span class="ver">Version 1.4</span></h1></header>
+<header><h1>Fahrzeugkosten <span class="ver">Version 1.5</span></h1></header>
 
 <div class="card">
 <select id="carSelect"></select>
@@ -215,6 +224,7 @@ small{color:#666}
 
 <div class="card">
 <div class="head"><h3 class="ttl" style="margin:0">Einträge</h3><button class="plus" onclick="openNewEntry()" aria-label="Eintrag hinzufügen"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></div>
+<div style="display:flex;gap:8px"><button id="viewDate" onclick="setListMode('date')">Nach Datum</button><button id="viewCat" class="sec" onclick="setListMode('cat')">Nach Kategorie</button></div>
 <div class="hint">Auf einen Eintrag tippen, um ihn zu ändern oder zu löschen.</div>
 <div id="list"></div>
 </div>
@@ -532,6 +542,76 @@ function closeChartFull(){ hideForm('chartFull'); }
   el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
   el.addEventListener('wheel', e=>{ e.preventDefault(); const p = toChart(e.clientX, e.clientY); zoomBig(e.deltaY < 0 ? 1.2 : 1/1.2, p.x, p.y); }, {passive:false});
 })();
+
+/* ---------- Symbol Vollgetankt, Listenansicht, Dashboards für Kosten und Verbrauch ---------- */
+function fuelIcon(full){
+  return '<svg class="fi'+(full?'':' part')+'" viewBox="0 0 24 24"><title>'+(full?'Vollgetankt':'Teilgetankt')+'</title><path d="M5 20V5a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1v15M4 20h11M14 9h2a2 2 0 0 1 2 2v5a1.5 1.5 0 0 0 3 0V8l-3-3"/><rect x="7" y="7" width="5" height="4"'+(full?' fill="#0a84ff"':'')+'/></svg>';
+}
+const kpiTile = (l, v, s) => '<div class="kpi"><div class="l">'+l+'</div><div class="v">'+v+'</div>'+(s ? '<div class="s">'+s+'</div>' : '')+'</div>';
+
+let listMode = 'date';
+try{ listMode = localStorage.getItem('tankbuch_view') || 'date'; }catch(e){}
+const catOpen = {tank:true, leasing:true, km:true, sonst:true};
+function setListMode(m){ listMode = m; try{ localStorage.setItem('tankbuch_view', m); }catch(e){} render(); }
+function regroupList(list){
+  const bd = document.getElementById('viewDate'), bc = document.getElementById('viewCat');
+  if(bd && bc){ bd.className = listMode==='date' ? '' : 'sec'; bc.className = listMode==='cat' ? '' : 'sec'; }
+  if(listMode !== 'cat') return;
+  const c = car(); if(!c) return;
+  const groups = {tank:[], leasing:[], km:[], sonst:[]};
+  Array.from(list.children).forEach(r=>{
+    const t = r.querySelector('.tag');
+    const k = !t ? 'leasing' : t.classList.contains('tank') ? 'tank' : t.classList.contains('km') ? 'km' : t.classList.contains('sonst') ? 'sonst' : 'leasing';
+    groups[k].push(r);
+  });
+  const endRef = (c.archived && c.closedAt) ? new Date(c.closedAt) : new Date();
+  const el = Math.max(0, Math.min(days(new Date(c.start), endRef), totalDaysOf(c)));
+  const sums = {
+    tank: c.fills.filter(f=>f.type==='tank').reduce((s,f)=>s+f.cost,0),
+    sonst: c.fills.filter(f=>f.type==='sonst').reduce((s,f)=>s+f.cost,0),
+    leasing: (c.rate + c.other) * el / 30.4375,
+    km: null
+  };
+  list.innerHTML = '';
+  [['tank','Tanken'],['leasing','Leasing'],['km','Kilometerstand'],['sonst','Sonstiges']].forEach(([k,name])=>{
+    const g = groups[k]; if(!g.length) return;
+    const det = document.createElement('details'); det.open = catOpen[k];
+    det.addEventListener('toggle', ()=>{ catOpen[k] = det.open; });
+    const sm = document.createElement('summary');
+    sm.innerHTML = '<span>'+name+' <small>('+g.length+')</small></span><span>'+(sums[k]!=null ? fmt(sums[k],2)+' €' : '')+'</span>';
+    det.appendChild(sm); g.forEach(r=>det.appendChild(r)); list.appendChild(det);
+  });
+}
+
+function renderCostDash(o){
+  const pk = v => o.driven>0 ? fmt(v/o.driven,2)+' € / km' : '–';
+  const el = Math.max(1, o.elapsed);
+  let h = '<div class="kpis">';
+  h += kpiTile('Gesamtkosten', fmt(o.total,2)+' €', 'seit Leasingbeginn');
+  h += kpiTile('Pro Tag', fmt(o.total/el,2)+' €', fmt(o.total/el*30.4375,2)+' € pro Monat');
+  h += kpiTile('Sprit', fmt(o.fuelCost,2)+' €', pk(o.fuelCost));
+  h += kpiTile('Fixkosten', fmt(o.fixed,2)+' €', pk(o.fixed));
+  h += kpiTile('Sonstiges', fmt(o.otherCost,2)+' €', pk(o.otherCost));
+  h += kpiTile('Gefahren', fmt(o.driven)+' km', 'Basis der Rechnung');
+  document.getElementById('cpkInfo').innerHTML = h + '</div>';
+}
+
+function renderConsDash(o){
+  const c = o.c;
+  const tanks = c.fills.filter(f=>f.type==='tank');
+  const nFull = tanks.filter(f=>f.full!==false).length, nPart = tanks.length - nFull;
+  const ff = tanks.filter(f=>f.odo && f.liter>0 && f.full!==false);
+  const kmBasis = ff.length>=2 ? ff[ff.length-1].odo - ff[0].odo : null;
+  const last = tanks.length ? tanks[tanks.length-1] : null;
+  let h = '<div class="kpis">';
+  h += kpiTile('Getankt', fmt(o.totalLiters,2)+' l', tanks.length+' Tankungen');
+  h += kpiTile('Ø Literpreis', o.avgPrice!=null ? fmt(o.avgPrice,3)+' €' : '–', 'alle Tankungen');
+  h += kpiTile('Sprit pro 100 km', o.driven>0 ? fmt(o.fuelCost/o.driven*100,2)+' €' : '–', 'nur Kraftstoff');
+  h += kpiTile('Ø Tankmenge', tanks.length ? fmt(o.totalLiters/tanks.length,2)+' l' : '–', fuelIcon(true)+' '+nFull+' voll, '+fuelIcon(false)+' '+nPart+' teil');
+  h += kpiTile('Berechnet auf', kmBasis!=null ? fmt(kmBasis)+' km' : 'Näherung', kmBasis!=null ? 'von Volltankung zu Volltankung' : 'genau ab zwei Volltankungen');
+  h += kpiTile('Letzte Tankung', last ? fmtDate(last.date) : '–', last && last.odo ? fmt(last.odo)+' km' : '');
+  document.getElementById('verbrauchInfo').innerHTML = h + '</div>';
+}
 
 /* ---------- Geplante Zeiträume ---------- */
 let editingPeriodId = null;
@@ -854,6 +934,8 @@ function render(){
     consBasis + 'Getankt gesamt: ' + fmt(totalLiters,2) + ' l' +
     (avgPrice!=null ? '<br>Durchschnittspreis: ' + fmt(avgPrice,3) + ' € / l' : '') + '</small>';
 
+  renderCostDash({total:total, fuelCost:fuelCost, otherCost:otherCost, fixed:fixed, driven:driven, elapsed:elapsed});
+  renderConsDash({c:c, totalLiters:totalLiters, avgPrice:avgPrice, fuelCost:fuelCost, driven:driven});
   /* Leasing: laufender Monat tagesaktuell (oben) */
   const monthly = c.rate + c.other;
   /* laufender Leasingmonat steht weiter unten als erste Zeile der Liste */
@@ -898,7 +980,7 @@ function render(){
       if(f.type==='tank'){
         detail = fmt(f.odo)+' km, '+fmt(f.liter,2)+' l';
         if(f.liter>0 && f.cost>0) detail += ', '+fmt(f.cost/f.liter,3)+' €/l';
-        if(f.full===false) detail += ', teilgetankt';
+        detail += ' ' + fuelIcon(f.full!==false);
       }
       else if(f.type==='km') detail = fmt(f.odo)+' km';
       else detail = (f.text||'Sonstiges') + (f.odo ? ', '+fmt(f.odo)+' km' : '');
@@ -908,6 +990,7 @@ function render(){
       list.appendChild(r);
     }
   });
+  regroupList(list);
   return;
   c.fills.map((f,i)=>({f,i})).reverse().forEach(({f,i})=>{
     const r = document.createElement('div'); r.className='row';
