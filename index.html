@@ -38,7 +38,24 @@ small{color:#666}
 .carbar{display:flex;gap:8px;align-items:center}
 .carbar .plus{flex:none}
 .platebar{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px}
-.platebar .plate{margin:0;font-size:20px}
+.platebar .plate{margin:0;font-size:15px;padding:2px 8px;letter-spacing:.5px;white-space:nowrap}
+#carPlate{min-width:0}
+.zbtn{width:40px;height:40px;border-radius:50%;border:none;background:#e5e5ea;color:#111;padding:0;margin:0;flex:none}
+.zbtn svg{width:20px;height:20px;display:block;margin:auto;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#chartBig{touch-action:none;background:#fff}
+.meter{position:relative;height:14px;border-radius:7px;background:#e5e5ea;margin:14px 0 4px}
+.meter i{display:block;height:100%;border-radius:7px}
+.meter .mk{position:absolute;top:-4px;bottom:-4px;width:3px;margin-left:-1px;background:#111;border-radius:2px}
+.meterlbl{display:flex;justify-content:space-between;font-size:12px;color:#666}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.kpi{background:#f2f2f7;border-radius:12px;padding:10px 12px}
+.kpi .l{font-size:12px;color:#666}
+.kpi .v{font-size:20px;font-weight:700;margin-top:2px}
+.kpi .s{font-size:12px;color:#666;margin-top:2px}
+#warn{display:none}
+.chk{display:flex;align-items:center;gap:10px;margin:8px 0;font-size:17px}
+.chk input{width:22px;height:22px;margin:0}
+.chk.hidden{display:none}
 .btns{display:flex;gap:8px;margin-left:auto}
 .ttl{font-size:18px;font-weight:700;color:#111;margin:0 0 10px}
 .plus.sec{background:#e5e5ea;color:#111}
@@ -59,7 +76,7 @@ small{color:#666}
 </style>
 </head>
 <body>
-<header><h1>Fahrzeugkosten <span class="ver">Version 1.3</span></h1></header>
+<header><h1>Fahrzeugkosten <span class="ver">Version 1.4</span></h1></header>
 
 <div class="card">
 <select id="carSelect"></select>
@@ -104,6 +121,16 @@ small{color:#666}
 </div>
 </div>
 
+<div id="chartFull" class="overlay hidden" style="align-items:stretch">
+<div class="sheet" style="max-width:none;max-height:100vh;height:100%;border-radius:0;display:flex;flex-direction:column;padding:12px">
+<div class="head"><h3 class="ttl" style="margin:0">Verlauf</h3><button class="zbtn" onclick="closeChartFull()" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+<svg id="chartBig" viewBox="0 0 340 220" xmlns="http://www.w3.org/2000/svg" style="flex:1;height:0;width:100%;margin:8px 0"></svg>
+<div class="legend"><span class="l-ist">Ist-Kilometer</span> <span class="l-soll">Soll laut Limit</span> <span class="l-prog">Prognose</span> <span class="l-per">Geplanter Zeitraum</span> <span class="l-gut">Guthaben</span> <span class="l-schuld">Schuld</span></div>
+<div class="hint">Zwei Finger zum Zoomen, ein Finger zum Verschieben, Doppeltipp zum Zurücksetzen.</div>
+<div style="display:flex;gap:8px"><button class="sec" onclick="zoomBig(1.5)">+</button><button class="sec" onclick="zoomBig(1/1.5)">−</button><button class="sec" onclick="resetBig()">Zurücksetzen</button></div>
+</div>
+</div>
+
 <div id="periodForm" class="overlay hidden" onclick="if(event.target===this) hideForm('periodForm')">
 <div class="sheet">
 <h3>Geplante Zeiträume</h3>
@@ -129,7 +156,7 @@ small{color:#666}
 </div>
 
 <div class="card">
-<h3 class="ttl">Verlauf</h3>
+<div class="head"><h3 class="ttl" style="margin:0">Verlauf</h3><button class="zbtn" onclick="openChartFull()" aria-label="Diagramm vergrößern"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5M11 8v6M8 11h6"/></svg></button></div>
 <svg id="chart" viewBox="0 0 340 220" xmlns="http://www.w3.org/2000/svg"></svg>
 <div class="legend">
 <span class="l-ist">Ist-Kilometer</span>
@@ -178,6 +205,7 @@ small{color:#666}
 <input id="eTime" type="time">
 <input id="eOdo" type="text" inputmode="numeric" placeholder="Aktueller Tachostand (km)">
 <input id="eLiter" type="text" inputmode="decimal" placeholder="Liter (2 Nachkommastellen, z. B. 42,37)">
+<label id="eFullRow" class="chk"><input id="eFull" type="checkbox" checked> Vollgetankt</label>
 <input id="eText" placeholder="Bezeichnung, z. B. Autowäsche">
 <input id="eCost" type="text" inputmode="decimal" placeholder="Kosten in €">
 <button id="eSave" onclick="saveEntry()">Speichern</button>
@@ -349,6 +377,7 @@ function toggleArchive(){
 function typeChanged(){
   const t = document.getElementById('eType').value;
   document.getElementById('eLiter').classList.toggle('hidden', t!=='tank');
+  document.getElementById('eFullRow').classList.toggle('hidden', t!=='tank');
   document.getElementById('eText').classList.toggle('hidden', t!=='sonst');
   document.getElementById('eCost').classList.toggle('hidden', t==='km');
   document.getElementById('eOdo').placeholder = t==='sonst' ? 'Tachostand (km), optional' : 'Aktueller Tachostand (km)';
@@ -356,6 +385,7 @@ function typeChanged(){
 
 function clearForm(){
   ['eOdo','eLiter','eText','eCost'].forEach(i=>document.getElementById(i).value='');
+  document.getElementById('eFull').checked = true;
   document.getElementById('eDate').value = new Date().toISOString().slice(0,10);
   document.getElementById('eTime').value = nowTime();
 }
@@ -369,6 +399,7 @@ function saveEntry(){
     time: document.getElementById('eTime').value || '',
     odo: num('eOdo'),
     liter: t==='tank' ? num('eLiter') : 0,
+    full: t==='tank' ? document.getElementById('eFull').checked : true,
     text: t==='sonst' ? document.getElementById('eText').value : '',
     cost: t==='km' ? 0 : num('eCost')
   };
@@ -393,6 +424,7 @@ function editEntry(i){
   document.getElementById('eTime').value = e.time || '';
   document.getElementById('eOdo').value = e.odo ? String(e.odo).replace('.', ',') : '';
   document.getElementById('eLiter').value = e.liter ? String(e.liter).replace('.', ',') : '';
+  document.getElementById('eFull').checked = e.full !== false;
   document.getElementById('eText').value = e.text || '';
   document.getElementById('eCost').value = e.cost ? String(e.cost).replace('.', ',') : '';
   document.getElementById('formTitle').textContent = 'Eintrag ändern';
@@ -429,6 +461,77 @@ function cancelEdit(){
   const d = document.getElementById('eDel'); if(d) d.remove();
   clearForm(); typeChanged();
 }
+
+/* ---------- Kilometerkonto als Dashboard ---------- */
+function renderKontoDash(o){
+  const c = o.c;
+  const pct = v => Math.max(0, Math.min(100, v / o.limitTotal * 100));
+  const restDays = Math.max(0, o.totalDays - o.elapsed);
+  const endDate = new Date(new Date(c.start).getTime() + o.totalDays*86400000).toISOString().slice(0,10);
+  const tile = (l, v, s) => '<div class="kpi"><div class="l">'+l+'</div><div class="v">'+v+'</div>'+(s ? '<div class="s">'+s+'</div>' : '')+'</div>';
+  const allowed = (!c.archived && o.freeDays >= 1) ? fmt(Math.max(0, o.freeKm)/o.freeDays, 1) + ' km/Tag' : '–';
+  const over = o.forecast - o.limitTotal;
+  let h = '<div class="meter"><i style="width:'+pct(o.driven)+'%;background:'+(o.diff>=0 ? '#1a9e3a' : '#e0271b')+'"></i><span class="mk" style="left:'+pct(o.allowedToDate)+'%"></span></div>';
+  h += '<div class="meterlbl"><span>0</span><span>Soll heute: '+fmt(o.allowedToDate)+' km</span><span>'+fmt(o.limitTotal)+'</span></div>';
+  h += '<div class="kpis">';
+  h += tile('Gefahren', fmt(o.driven)+' km', fmt(o.driven / o.limitTotal * 100)+' % des Limits');
+  h += tile('Noch frei', fmt(Math.max(0, o.limitTotal - o.driven))+' km', 'am Gesamtlimit');
+  h += tile('Bisher', fmt(o.perDay, 1)+' km/Tag', 'seit Leasingbeginn');
+  h += tile('Noch erlaubt', allowed, o.fut.d > 0 ? 'ohne '+fmt(o.fut.km)+' km in Zeiträumen' : 'bis zum Ende');
+  h += tile('Prognose', fmt(o.forecast)+' km', over > 0 ? '<span class="schuld">'+fmt(over)+' km über Limit</span>' : '<span class="gut">'+fmt(-over)+' km unter Limit</span>');
+  h += tile('Restlaufzeit', fmt(restDays)+' Tage', 'bis '+fmtDate(endDate));
+  h += '</div>';
+  document.getElementById('kontoInfo').innerHTML = h;
+}
+
+/* ---------- Vergrößertes, zoombares Verlaufsdiagramm (Vektorgrafik) ---------- */
+let bigW = 340, bigH = 220, chView = {x:0, y:0, w:340, h:220};
+function applyBig(){ const v = chView; document.getElementById('chartBig').setAttribute('viewBox', v.x+' '+v.y+' '+v.w+' '+v.h); }
+function clampBig(){ const v = chView; v.w = Math.min(bigW, Math.max(bigW/12, v.w)); v.h = v.w * bigH / bigW; v.x = Math.max(0, Math.min(bigW - v.w, v.x)); v.y = Math.max(0, Math.min(bigH - v.h, v.y)); }
+function zoomBig(f, cx, cy){
+  const v = chView;
+  if(cx===undefined){ cx = v.x + v.w/2; cy = v.y + v.h/2; }
+  const nw = Math.min(bigW, Math.max(bigW/12, v.w / f)), k = nw / v.w;
+  v.x = cx - (cx - v.x)*k; v.y = cy - (cy - v.y)*k; v.w = nw;
+  clampBig(); applyBig();
+}
+function resetBig(){ chView = {x:0, y:0, w:bigW, h:bigH}; applyBig(); }
+function openChartFull(){
+  const c = car(); if(!c) return;
+  showForm('chartFull');
+  const big = document.getElementById('chartBig'); const r = big.getBoundingClientRect();
+  bigW = 340; bigH = Math.max(220, Math.round(340 * r.height / Math.max(1, r.width)));
+  drawChart(c, 'chartBig', bigW, bigH);
+  resetBig();
+}
+function closeChartFull(){ hideForm('chartFull'); }
+(function(){
+  const el = document.getElementById('chartBig');
+  const ptr = new Map(); let lastDist = 0, lastTap = 0;
+  function toChart(px, py){ const r = el.getBoundingClientRect(); return { x: chView.x + (px - r.left)/r.width*chView.w, y: chView.y + (py - r.top)/r.height*chView.h }; }
+  el.addEventListener('pointerdown', e=>{
+    el.setPointerCapture(e.pointerId); ptr.set(e.pointerId, {x:e.clientX, y:e.clientY});
+    if(ptr.size===2){ const a = Array.from(ptr.values()); lastDist = Math.hypot(a[0].x-a[1].x, a[0].y-a[1].y); }
+    if(ptr.size===1){ const t = Date.now(); if(t - lastTap < 300) resetBig(); lastTap = t; }
+  });
+  el.addEventListener('pointermove', e=>{
+    if(!ptr.has(e.pointerId)) return;
+    const prev = ptr.get(e.pointerId), cur = {x:e.clientX, y:e.clientY};
+    ptr.set(e.pointerId, cur);
+    if(ptr.size===2){
+      const a = Array.from(ptr.values()); const d = Math.hypot(a[0].x-a[1].x, a[0].y-a[1].y);
+      if(lastDist > 0){ const m = toChart((a[0].x+a[1].x)/2, (a[0].y+a[1].y)/2); zoomBig(d / lastDist, m.x, m.y); }
+      lastDist = d;
+    } else if(ptr.size===1 && chView.w < bigW){
+      const r = el.getBoundingClientRect();
+      chView.x -= (cur.x - prev.x)/r.width*chView.w; chView.y -= (cur.y - prev.y)/r.height*chView.h;
+      clampBig(); applyBig();
+    }
+  });
+  const up = e=>{ ptr.delete(e.pointerId); lastDist = 0; };
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  el.addEventListener('wheel', e=>{ e.preventDefault(); const p = toChart(e.clientX, e.clientY); zoomBig(e.deltaY < 0 ? 1.2 : 1/1.2, p.x, p.y); }, {passive:false});
+})();
 
 /* ---------- Geplante Zeiträume ---------- */
 let editingPeriodId = null;
@@ -487,9 +590,9 @@ function deletePeriod(id){
 }
 
 /* ---------- Diagramm ---------- */
-function drawChart(c){
-  const svg = document.getElementById('chart');
-  const W=340, H=220, L=48, R=12, T=12, B=30;
+function drawChart(c, svgId, W0, H0){
+  const svg = document.getElementById(svgId || 'chart');
+  const W=W0||340, H=H0||220, L=48, R=12, T=12, B=30;
   const pw=W-L-R, ph=H-T-B;
   const t0 = new Date(c.start).getTime();
   const totalDays = totalDaysOf(c);
@@ -714,7 +817,7 @@ function render(){
     if(freeDays >= 1) perDayTxt += '<br>Noch erlaubt: ' + fmt(Math.max(0,freeKm)/freeDays,1) + ' km pro Tag' + (fut.d>0 ? ' (ohne ' + fmt(fut.km) + ' km in geplanten Zeiträumen)' : '');
     else perDayTxt += '<br>Noch erlaubt: –';
   }
-  document.getElementById('kontoInfo').innerHTML += perDayTxt + '</small>';
+  renderKontoDash({c:c, driven:driven, limitTotal:limitTotal, allowedToDate:allowedToDate, diff:diff, perDay:perDay, freeDays:freeDays, freeKm:freeKm, fut:fut, forecast:forecast, elapsed:elapsed, totalDays:totalDays});
   const w = document.getElementById('warn');
   if(forecast > limitTotal){ w.innerHTML = '<p class="schuld"><b>Achtung:</b> Bei diesem Tempo landest du am Ende bei etwa ' + fmt(forecast) + ' km, das sind ' + fmt(forecast-limitTotal) + ' km über dem Limit.</p>'; }
   else { w.innerHTML = '<p class="gut">Prognose bis Vertragsende: ca. ' + fmt(forecast) + ' km. Das passt.</p>'; }
@@ -733,9 +836,22 @@ function render(){
   /* Durchschnittsverbrauch = alle getankten Liter / alle gefahrenen Kilometer * 100 */
   const totalLiters = c.fills.filter(f=>f.type==='tank').reduce((s,f)=>s+f.liter,0);
   const avgPrice = totalLiters>0 ? fuelCost/totalLiters : null;
-  document.getElementById('verbrauch').textContent = (driven>0 && totalLiters>0) ? fmt(totalLiters/driven*100,2) + ' l / 100 km' : '–';
+  /* Verbrauch von Volltankung zu Volltankung (Teiltankungen dazwischen zählen mit) */
+  const fullIdx = [];
+  c.fills.forEach((f,i)=>{ if(f.type==='tank' && f.odo && f.liter>0 && f.full!==false) fullIdx.push(i); });
+  let consVal = null, consBasis = '';
+  if(fullIdx.length >= 2){
+    const i0 = fullIdx[0], i1 = fullIdx[fullIdx.length-1];
+    const kmFull = c.fills[i1].odo - c.fills[i0].odo;
+    let litFull = 0;
+    for(let i=i0+1; i<=i1; i++){ if(c.fills[i].type==='tank') litFull += c.fills[i].liter; }
+    if(kmFull > 0){ consVal = litFull / kmFull * 100; consBasis = 'Von Volltankung zu Volltankung: ' + fmt(litFull,2) + ' l auf ' + fmt(kmFull) + ' km<br>'; }
+  } else if(driven>0 && totalLiters>0){
+    consVal = totalLiters / driven * 100; consBasis = 'Näherung, genau ab zwei Volltankungen<br>';
+  }
+  document.getElementById('verbrauch').textContent = consVal!=null ? fmt(consVal,2) + ' l / 100 km' : '–';
   document.getElementById('verbrauchInfo').innerHTML = '<small>' +
-    'Getankt gesamt: ' + fmt(totalLiters,2) + ' l' +
+    consBasis + 'Getankt gesamt: ' + fmt(totalLiters,2) + ' l' +
     (avgPrice!=null ? '<br>Durchschnittspreis: ' + fmt(avgPrice,3) + ' € / l' : '') + '</small>';
 
   /* Leasing: laufender Monat tagesaktuell (oben) */
@@ -782,6 +898,7 @@ function render(){
       if(f.type==='tank'){
         detail = fmt(f.odo)+' km, '+fmt(f.liter,2)+' l';
         if(f.liter>0 && f.cost>0) detail += ', '+fmt(f.cost/f.liter,3)+' €/l';
+        if(f.full===false) detail += ', teilgetankt';
       }
       else if(f.type==='km') detail = fmt(f.odo)+' km';
       else detail = (f.text||'Sonstiges') + (f.odo ? ', '+fmt(f.odo)+' km' : '');
