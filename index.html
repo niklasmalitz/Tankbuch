@@ -55,6 +55,8 @@ small{color:#666}
 #warn{display:none}
 .fi{width:14px;height:14px;vertical-align:-2px;stroke:#0a84ff;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .fi.part{stroke:#8e8e93}
+.seg{display:flex;gap:4px;margin:0 10px 0 auto}
+.seg button{width:auto;margin:0;padding:6px 10px;font-size:13px;border-radius:8px}
 details{border-bottom:1px solid #eee}
 details>summary{display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:16px;padding:12px 0;cursor:pointer;list-style:none}
 details>summary::-webkit-details-marker{display:none}
@@ -85,7 +87,7 @@ details .row:last-child{border-bottom:none}
 </style>
 </head>
 <body>
-<header><h1>Fahrzeugkosten <span class="ver">Version 1.5</span></h1></header>
+<header><h1>Fahrzeugkosten <span class="ver">Version 1.6</span></h1></header>
 
 <div class="card">
 <select id="carSelect"></select>
@@ -223,8 +225,7 @@ details .row:last-child{border-bottom:none}
 </div>
 
 <div class="card">
-<div class="head"><h3 class="ttl" style="margin:0">Einträge</h3><button class="plus" onclick="openNewEntry()" aria-label="Eintrag hinzufügen"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></div>
-<div style="display:flex;gap:8px"><button id="viewDate" onclick="setListMode('date')">Nach Datum</button><button id="viewCat" class="sec" onclick="setListMode('cat')">Nach Kategorie</button></div>
+<div class="head"><h3 class="ttl" style="margin:0">Einträge</h3><div class="seg"><button id="viewDate" onclick="setListMode('date')">Datum</button><button id="viewCat" class="sec" onclick="setListMode('cat')">Kategorie</button></div><button class="plus" onclick="openNewEntry()" aria-label="Eintrag hinzufügen"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></div>
 <div class="hint">Auf einen Eintrag tippen, um ihn zu ändern oder zu löschen.</div>
 <div id="list"></div>
 </div>
@@ -546,6 +547,18 @@ function closeChartFull(){ hideForm('chartFull'); }
 /* ---------- Symbol Vollgetankt, Listenansicht, Dashboards für Kosten und Verbrauch ---------- */
 function fuelIcon(full){
   return '<svg class="fi'+(full?'':' part')+'" viewBox="0 0 24 24"><title>'+(full?'Vollgetankt':'Teilgetankt')+'</title><path d="M5 20V5a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1v15M4 20h11M14 9h2a2 2 0 0 1 2 2v5a1.5 1.5 0 0 0 3 0V8l-3-3"/><rect x="7" y="7" width="5" height="4"'+(full?' fill="#0a84ff"':'')+'/></svg>';
+}
+/* Durchschnittsverbrauch bis zu einer Tankung: Volltankung zu Volltankung, nur Einträge bis dahin */
+function avgConsText(c, idx){
+  const full = [];
+  for(let i=0; i<=idx; i++){ const f = c.fills[i]; if(f.type==='tank' && f.odo && f.liter>0 && f.full!==false) full.push(i); }
+  if(full.length < 2) return '–';
+  const i0 = full[0], i1 = full[full.length-1];
+  const km = c.fills[i1].odo - c.fills[i0].odo;
+  if(km <= 0) return '–';
+  let lit = 0;
+  for(let i=i0+1; i<=i1; i++){ if(c.fills[i].type==='tank') lit += c.fills[i].liter; }
+  return fmt(lit/km*100, 2) + ' l/100 km';
 }
 const kpiTile = (l, v, s) => '<div class="kpi"><div class="l">'+l+'</div><div class="v">'+v+'</div>'+(s ? '<div class="s">'+s+'</div>' : '')+'</div>';
 
@@ -980,7 +993,7 @@ function render(){
       if(f.type==='tank'){
         detail = fmt(f.odo)+' km, '+fmt(f.liter,2)+' l';
         if(f.liter>0 && f.cost>0) detail += ', '+fmt(f.cost/f.liter,3)+' €/l';
-        detail += ' ' + fuelIcon(f.full!==false);
+        detail += ', Ø ' + avgConsText(c, i) + ' ' + fuelIcon(f.full!==false);
       }
       else if(f.type==='km') detail = fmt(f.odo)+' km';
       else detail = (f.text||'Sonstiges') + (f.odo ? ', '+fmt(f.odo)+' km' : '');
